@@ -1,0 +1,146 @@
+/* CHỢ QUÊ 2026 - Design System (M1)
+   Tokens theo Master Plan v1.0. Xem docs/DESIGN-SYSTEM.md. */
+:root {
+  --heritage-red: #a51d35;
+  --heritage-red-dark: #7e1428;
+  --heritage-red-soft: #fbeeee;
+  --heritage-blue: #173f89;
+  --heritage-blue-dark: #0f2c63;
+  --heritage-blue-soft: #eaf0fa;
+  --ivory: #f8f5ee;
+  --border: #e8e2d7;
+  --ink: #20232b;
+  --ink-muted: #5c5f6b;
+  --white: #ffffff;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --font-display: "Noto Serif Display", "Noto Serif", Georgia, serif;
+  --font-body: "Be Vietnam Pro", "Noto Serif", Georgia, serif;
+  --font-han: "Noto Serif CJK TC", "Noto Serif", serif;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--ivory);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+  line-height: 1.3;
+  margin: 0 0 8px;
+}
+
+p { margin: 0 0 12px; }
+a { color: inherit; }
+
+.container {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+/* Hoa tiet Viet Nam: song dong gian bang CSS, khong dung hoa van co phong Trung Quoc. */
+.pattern-band {
+  height: 8px;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--heritage-red) 0 8px,
+    transparent 8px 16px
+  );
+  opacity: 0.85;
+}
+.pattern-band--blue {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--heritage-blue) 0 8px,
+    transparent 8px 16px
+  );
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 12px 20px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.15s ease, transform 0.05s ease;
+}
+.btn:active { transform: scale(0.98); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn--red { background: var(--heritage-red); color: var(--white); }
+.btn--red:hover { background: var(--heritage-red-dark); }
+.btn--blue { background: var(--heritage-blue); color: var(--white); }
+.btn--blue:hover { background: var(--heritage-blue-dark); }
+.btn--outline {
+  background: var(--white);
+  border-color: var(--border);
+  color: var(--ink);
+}
+.btn--block { width: 100%; }
+
+.card {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 16px;
+}
+.card--red { border-top: 4px solid var(--heritage-red); }
+.card--blue { border-top: 4px solid var(--heritage-blue); }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--white);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.chip[aria-pressed="true"] { border-color: currentColor; font-weight: 700; }
+.chip--red[aria-pressed="true"] { background: var(--heritage-red-soft); color: var(--heritage-red); }
+.chip--blue[aria-pressed="true"] { background: var(--heritage-blue-soft); color: var(--heritage-blue); }
+
+.han { font-family: var(--font-han); }
+
+.muted { color: var(--ink-muted); }
+.small { font-size: 14px; }
+.center { text-align: center; }
+
+/* F3 Mobile QA: .sr-only duoc dung trong CameraCapture nhung chua duoc
+   dinh nghia; dinh nghia chuan visually-hidden o day. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.module-hero { padding: 32px 0 16px; }
+.module-hero--red h1 { color: var(--heritage-red); }
+.module-hero--blue h1 { color: var(--heritage-blue); }
