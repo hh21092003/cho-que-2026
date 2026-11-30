@@ -62,13 +62,24 @@ const TOTAL_BUDGET_MS = 55_000;
 const MAX_INPUT_BYTES = 2 * 1024 * 1024; // (2) anh dau vao toi da 2 MB
 const MAX_OUTPUT_BASE64_CHARS = 4_000_000; // (3) duoi 4.5 MB, de bien an toan
 
-/** (2) Nen anh dau vao xuong <= 2 MB (JPEG, giam dan kich thuoc/chat luong). */
+/** (2) Chuan hoa huong EXIF + nen anh dau vao xuong <= 2 MB (JPEG). */
 export async function compressInputImage(
   buffer: Buffer,
   mimeType: string
 ): Promise<{ base64: string; mimeType: string }> {
-  if (buffer.length <= MAX_INPUT_BYTES) {
-    return { base64: buffer.toString("base64"), mimeType };
+  try {
+    const normalized = await sharp(buffer)
+      .rotate()
+      .resize({ width: 1280, height: 1600, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 88 })
+      .toBuffer();
+    if (normalized.length <= MAX_INPUT_BYTES) {
+      return { base64: normalized.toString("base64"), mimeType: "image/jpeg" };
+    }
+  } catch {
+    if (buffer.length <= MAX_INPUT_BYTES) {
+      return { base64: buffer.toString("base64"), mimeType };
+    }
   }
   const steps = [
     { width: 1024, quality: 82 },
@@ -77,6 +88,7 @@ export async function compressInputImage(
   ];
   for (const s of steps) {
     const out = await sharp(buffer)
+      .rotate()
       .resize({ width: s.width, withoutEnlargement: true })
       .jpeg({ quality: s.quality })
       .toBuffer();
@@ -86,6 +98,7 @@ export async function compressInputImage(
   }
   // Truong hop cuc doan: lay ban nho nhat, route van gui (API se quyet dinh).
   const smallest = await sharp(buffer)
+    .rotate()
     .resize({ width: 512, withoutEnlargement: true })
     .jpeg({ quality: 55 })
     .toBuffer();
@@ -175,17 +188,16 @@ export async function generatePortraitImage(
   }
 
   const ai = new GoogleGenAI({ apiKey });
-  const parts: Array<Record<string, unknown>> = [
-    { text: prompt },
-    { text: "IMAGE 1 — FACE IDENTITY REFERENCE (preserve this exact person's face):" },
-    { inlineData: { mimeType: portrait.mimeType, data: portrait.base64 } },
-  ];
+  // Theo chuan Gemini Image Editing (multi-image composition):
+  // - Anh 1 (first image): anh trang phuc co mau da cat bo guong mat mau (garment-only).
+  // - Anh 2 (second image): chan dung nguoi dung tai len (guong mat duy nhat trong request).
+  // - Text prompt dat sau cung de tham chieu "first image" / "second image" chinh xac.
+  const parts: Array<Record<string, unknown>> = [];
   if (reference) {
-    parts.push({
-      text: "IMAGE 2 — FULL-COLOR VIETNAMESE COSTUME REFERENCE (dress the person from Image 1 in this exact full-color costume):",
-    });
     parts.push({ inlineData: { mimeType: reference.mimeType, data: reference.base64 } });
   }
+  parts.push({ inlineData: { mimeType: portrait.mimeType, data: portrait.base64 } });
+  parts.push({ text: prompt });
 
   const deadline = Date.now() + TOTAL_BUDGET_MS;
   // Toi da 2 attempt (1 lan + 1 retry chi khi loi tam thoi).

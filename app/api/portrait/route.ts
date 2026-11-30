@@ -23,6 +23,7 @@ import costumesData from "@/data/costumes.json";
 import {
   buildPortraitPrompt,
   findReviewedCostume,
+  getCostumeGarmentFilename,
   getCostumePreviewFilename,
   loadCostumes,
   normalizePortraitGender,
@@ -58,7 +59,10 @@ async function loadReferenceImage(
   costumeId: string,
   gender: PortraitGender
 ): Promise<{ base64: string; mimeType: string } | null> {
+  // Uu tien anh trang phuc co mau da cat bo guong mat mau (garment-only)
+  // de AI chi lay khuon mat duy nhat tu anh nguoi dung tai len.
   const candidates = [
+    getCostumeGarmentFilename(costumeId, gender),
     getCostumePreviewFilename(costumeId, gender),
     REFERENCE_FILES[costumeId],
   ].filter((f): f is string => Boolean(f));

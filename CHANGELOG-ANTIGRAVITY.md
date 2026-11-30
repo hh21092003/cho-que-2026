@@ -24,7 +24,7 @@ Ghi nhận toàn bộ thay đổi hoàn thiện sản phẩm cuối cùng từ b
 - **Ảnh màu cổ phục chất lượng cao cho cả Nam và Nữ (`720×960px`) & nâng cấp tham chiếu AI**:
   - Bổ sung đủ 6 ảnh màu cổ phục Việt Nam chuẩn mỹ thuật cho cả **Phiên bản Nữ** (`vf01-female.jpg`, `vf02-female.jpg`, `vf03-female.jpg`) và **Phiên bản Nam** (`vf01-male.jpg`, `vf02-male.jpg`, `vf03-male.jpg`), đều `720×960px`.
   - Thêm bộ chuyển `Phiên bản Nữ / Phiên bản Nam` trong [CostumePicker.tsx](components/portrait/CostumePicker.tsx), gửi kèm trường `gender` tới `POST /api/portrait`.
-  - Cập nhật [app/api/portrait/route.ts](app/api/portrait/route.ts), [lib/costumes.ts](lib/costumes.ts) và [lib/gemini.ts](lib/gemini.ts): gửi trực tiếp **ảnh trang phục có màu theo đúng bản Nam/Nữ** làm Ảnh 2 (tham chiếu trang phục) cùng **ảnh người dùng tải lên** làm Ảnh 1 (tham chiếu gương mặt), chỉ thị rõ xuất ảnh chân dung có màu tự nhiên (cấm đen trắng/sepia).
+  - Cập nhật [app/api/portrait/route.ts](app/api/portrait/route.ts), [lib/costumes.ts](lib/costumes.ts) và [lib/gemini.ts](lib/gemini.ts): tạo bộ 6 ảnh trang phục màu đã cắt bỏ phần mặt mẫu (`vf01-03-female-garment.jpg`, `vf01-03-male-garment.jpg`) và sắp xếp payload đúng chuẩn Gemini Image Composition (**Ảnh 1 = trang phục không mặt**, **Ảnh 2 = chân dung người dùng** — gương mặt duy nhất trong request, **Text prompt đặt sau cùng**) kèm chuẩn hóa xoay EXIF (`sharp.rotate()`) để AI không bao giờ sao chép mặt mẫu hay trả lại ảnh nguyên xi.
 
 ## 3. Tính năng Lộc Kiều (`/boi-kieu`)
 
