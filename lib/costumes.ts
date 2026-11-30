@@ -94,7 +94,9 @@ export function getCostumeGarmentFilename(
   gender: PortraitGender = "female"
 ): string | null {
   if (!isValidCostumeId(costumeId)) return null;
-  return `${costumeId.toLowerCase()}-${gender}-garment.jpg`;
+  if (costumeId === "VF01") return "vf01-flatlay.jpg";
+  if (costumeId === "VF03") return "vf03-flatlay.jpg";
+  return gender === "male" ? "vf02-male-flatlay.jpg" : "vf02-female-flatlay.jpg";
 }
 
 export function getCostumePreviewPath(
@@ -140,47 +142,48 @@ export function findReviewedCostume(
 }
 
 /**
- * Xây dựng prompt chuẩn ghép trang phục theo mẫu chính thức của Gemini Image Editing:
- * - Ảnh thứ nhất (first image): ảnh trang phục cổ phục có màu (đã cắt bỏ đầu/mặt để tránh AI sao chép mặt mẫu).
- * - Ảnh thứ hai (second image): ảnh chân dung người dùng tải lên (gương mặt duy nhất trong request).
- * - Yêu cầu thay toàn bộ trang phục hiện tại và bối cảnh của người ở ảnh 2 bằng cổ phục ở ảnh 1,
- *   giữ nguyên 100% gương mặt người ở ảnh 2 và xuất ảnh chân dung có màu tự nhiên 4:5.
+ * Xây dựng prompt chỉnh sửa ảnh chân dung người dùng mặc cổ phục Việt Nam:
+ * - Ảnh 1 (first image): ảnh chân dung người dùng tải lên (khung nền chính để giữ nguyên khuôn mặt).
+ * - Ảnh 2 (second image, tùy chọn): ảnh phẳng trang phục (flat-lay trên nền trắng tinh, hoàn toàn không có người/bối cảnh)
+ *   dùng làm tham chiếu màu sắc, hoa văn và chất liệu vải.
  */
 export function buildPortraitPrompt(
   costume: Costume,
-  gender: PortraitGender = "female"
+  gender: PortraitGender = "female",
+  hasReferenceImage = true
 ): string {
   const outfitDetails: Record<PortraitGender, Record<string, string>> = {
     female: {
       VF01:
-        "the deep crimson-red Vietnamese Nguyen Dynasty Áo Tấc ceremonial robe from the first image (loose five-panel wide-sleeved tunic with standing lập lĩnh collar, crisp white inner collar edge, right-side buttons, subtle floral silk brocade, wide flowing tay thụng sleeves, and ivory-white wide-leg silk trousers), paired with a neat traditional black Vietnamese khăn vấn wrapped headdress",
+        "a deep crimson-red traditional Vietnamese Nguyen Dynasty Áo Tấc ceremonial robe (loose five-panel wide-sleeved tunic with standing lập lĩnh collar, crisp white inner collar edge, five small buttons fastening along the right side, subtle floral silk brocade, very wide flowing tay thụng sleeves, and ivory-white wide-leg silk trousers), paired with a neat traditional black Vietnamese khăn vấn wrapped headdress",
       VF02:
-        "the vermilion-red and imperial gold Vietnamese Nguyen Dynasty royal court Áo Nhật Bình from the first image (wide symmetrical embroidered rectangular front collar đối khâm, gold kiềng neck ring, circular phoenix brocade medallions, wide sleeves with five-color ngũ sắc banded cuffs, and ivory-white silk trousers), paired with a traditional golden-yellow Vietnamese khăn vành dây wrapped court headdress",
+        "a vermilion-red and imperial gold traditional Vietnamese Nguyen Dynasty royal court Áo Nhật Bình (loose straight-cut brocade robe with wide symmetrical embroidered rectangular front collar đối khâm, subtle gold kiềng neck ring, circular golden phoenix medallions, wide sleeves with five-color ngũ sắc banded cuffs, and ivory-white silk trousers), paired with a traditional golden-yellow Vietnamese khăn vành dây wrapped court headdress",
       VF03:
-        "the deep heritage indigo-blue Vietnamese Áo Ngũ Thân tay chẽn from the first image (modest relaxed straight-cut five-panel Lã Khê matte silk tunic with visible center seam, low standing collar with white inner edge, fitted narrow sleeves, and ivory-white silk trousers), paired with a neat traditional dark Vietnamese khăn vấn headdress",
+        "a deep heritage indigo-blue traditional Vietnamese Áo Ngũ Thân tay chẽn (modest relaxed straight-cut five-panel Lã Khê matte silk tunic with visible center seam, low standing collar with crisp white inner edge, five small right-side buttons, neat narrow fitted sleeves, and ivory-white wide-leg silk trousers), paired with a neat traditional dark Vietnamese khăn vấn headdress",
     },
     male: {
       VF01:
-        "the deep crimson-burgundy Vietnamese Nguyen Dynasty Men's Áo Tấc ceremonial robe from the first image (loose stately five-panel wide-sleeved silk brocade robe with standing lập lĩnh collar, crisp white inner collar edge, right-side buttons, wide flowing tay thụng sleeves, and ivory-white trousers), paired with a neat traditional black Vietnamese khăn đóng turban",
+        "a deep crimson-burgundy traditional Vietnamese Nguyen Dynasty Men's Áo Tấc ceremonial robe (loose stately five-panel wide-sleeved silk brocade robe with standing lập lĩnh collar, crisp white inner collar edge, five buttons along the right side, wide flowing tay thụng sleeves, and ivory-white trousers), paired with a neat traditional black Vietnamese khăn đóng turban",
       VF02:
-        "the vermilion-red and imperial gold Vietnamese Nguyen Dynasty Men's royal court ceremonial robe from the first image (stately loose silk brocade robe with circular golden medallions, standing collar with white inner edge, right-side buttons, wide sleeves with five-color ngũ sắc borders, and ivory-white trousers), paired with a stately dark-navy and gold-accented Vietnamese khăn đóng turban",
+        "a vermilion-red and imperial gold traditional Vietnamese Nguyen Dynasty Men's royal court ceremonial robe (stately loose straight-cut silk brocade robe with circular golden medallions, standing mandarin collar with crisp white inner edge, five buttons on the right, wide ceremonial sleeves with five-color ngũ sắc embroidered borders, and ivory-white trousers), paired with a stately dark-navy and gold-accented Vietnamese khăn đóng turban (strictly masculine styling, no feminine jewelry or makeup)",
       VF03:
-        "the deep heritage indigo-blue Vietnamese Men's Áo Ngũ Thân tay chẽn from the first image (relaxed straight-cut five-panel Lã Khê matte silk tunic with visible center seam, low standing collar with white inner edge, right-side buttons, fitted narrow sleeves, and ivory-white trousers), paired with a neat traditional black Vietnamese khăn đóng turban",
+        "a deep heritage indigo-blue traditional Vietnamese Men's Áo Ngũ Thân tay chẽn (relaxed straight-cut five-panel Lã Khê matte silk tunic with visible center seam, low standing collar with crisp white inner edge, five right-side buttons, neat fitted narrow sleeves, and ivory-white trousers), paired with a neat traditional black Vietnamese khăn đóng turban",
     },
   };
 
-  const outfitSpec =
-    outfitDetails[gender][costume.id] ||
-    "the traditional Vietnamese heritage outfit shown in the first image";
+  const outfitSpec = outfitDetails[gender][costume.id] || costume.prompt.positivePromptEn.trim();
   const subjectNoun = gender === "male" ? "man" : "woman";
 
+  const referenceClause = hasReferenceImage
+    ? `Use the isolated garment flat-lay shown on the white background in the second image strictly as a fabric, color, embroidery, and outfit design reference. NEVER output a flat-lay clothing photo or a white studio background — always output a real photograph of the human person from the first image wearing the costume.`
+    : `Render the traditional Vietnamese costume with rich, authentic silk brocade textures and accurate traditional tailoring.`;
+
   return [
-    `Create a new, vibrant, full-color photorealistic 4:5 portrait photograph by combining the two provided images.`,
-    `Take ${outfitSpec} from the first image and dress the exact ${subjectNoun} from the second image in it.`,
-    `CRITICAL FACE IDENTITY RULE: The person in the generated photograph MUST be the exact same person from the second image. Preserve their exact face, facial structure, eyes, eyebrows, nose, lips, jawline, skin tone, apparent age, and natural expression with 100% likeness.`,
-    `CRITICAL OUTFIT & SCENE TRANSFORMATION RULE: Completely replace the person's original modern clothing and original background from the second image. Do NOT return the second image unchanged and do NOT keep their original clothes. Dress them fully in the exact Vietnamese heritage costume from the first image (matching its exact colors, brocade pattern, collar, and sleeves).`,
-    `COMPOSITION & LIGHTING: Natural waist-up / three-quarter vertical 4:5 portrait of the person from the second image standing gracefully in a warm, sun-dappled traditional Vietnamese heritage courtyard (Thăng Long / Huế / Hanoi timber architecture), soft natural daylight harmonizing the face and outfit seamlessly, shallow depth of field, sharp focus on the face, rich true-to-life color photography.`,
-    `Avoid: returning the original photo unchanged, keeping modern clothes, black and white, monochrome, sepia, desaturated vintage filter, altered face, different person, ${costume.prompt.negativePromptEn.trim()}`,
+    `Edit and re-photograph the exact ${subjectNoun} shown in the first image into a vibrant, realistic, full-color 4:5 portrait photograph wearing ${outfitSpec}.`,
+    `FACE & IDENTITY (HIGHEST PRIORITY): Keep the EXACT person from the first image with 100% likeness — identical face, facial structure, eyes, eyebrows, nose, lips, jawline, skin tone, apparent age, and natural warm expression. The person's full head and face must be clearly visible, sharply focused, and naturally lit in the upper-middle portrait area.`,
+    `OUTFIT & BACKGROUND TRANSFORMATION: Completely replace the person's current modern clothes and original background from the first image. Dress them fully in ${outfitSpec}. ${referenceClause}`,
+    `SCENE & CAMERA: A crisp, natural full-color 4:5 three-quarter / waist-up portrait of this person standing gracefully in a warm, sun-dappled traditional Vietnamese heritage courtyard (Thăng Long / Huế / Hanoi wooden architecture and warm brick), soft natural daylight, shallow depth of field, authentic editorial photography.`,
+    `Avoid: headless body, flat-lay clothing on white background, returning the input image unchanged, keeping modern clothes, black and white, monochrome, sepia, desaturated tint, altered face, different person, ${costume.prompt.negativePromptEn.trim()}`,
   ].join("\n\n");
 }
 

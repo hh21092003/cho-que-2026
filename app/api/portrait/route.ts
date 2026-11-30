@@ -24,7 +24,6 @@ import {
   buildPortraitPrompt,
   findReviewedCostume,
   getCostumeGarmentFilename,
-  getCostumePreviewFilename,
   loadCostumes,
   normalizePortraitGender,
   type PortraitGender,
@@ -39,45 +38,22 @@ const RATE_LIMIT_MAX = 10;
 
 const VALID_COSTUME_IDS = new Set(["VF01", "VF02", "VF03"]);
 
-/**
- * (4) Anh tham chieu THAT theo tung mau, tai tu referenceImages trong
- * costumes.json (Wikimedia Commons) va luu tai public/costumes/:
- * - VF01: Femme_annamite_coiffure_tonkin.jpg — Public Domain (PD-old-70)
- * - VF02: Vietnamese_woman_wearing_Ao_Nhat_Binh.jpg — CC BY-SA 4.0
- *   (credit da hien thi trong UI khi chon mau)
- * - VF03: Ao_ngu_than_on_postcard_dated_1904.JPG — Public Domain (pre-1931)
- * Neu file thieu (loi deploy), van tao anh bang chan dung goc, khong fail
- * request; chi log canh bao (khong log anh).
- */
-const REFERENCE_FILES: Record<string, string> = {
-  VF01: "vf01-ref.jpg",
-  VF02: "vf02-ref.jpg",
-  VF03: "vf03-ref.jpg",
-};
-
 async function loadReferenceImage(
   costumeId: string,
   gender: PortraitGender
 ): Promise<{ base64: string; mimeType: string } | null> {
-  // Uu tien anh trang phuc co mau da cat bo guong mat mau (garment-only)
-  // de AI chi lay khuon mat duy nhat tu anh nguoi dung tai len.
-  const candidates = [
-    getCostumeGarmentFilename(costumeId, gender),
-    getCostumePreviewFilename(costumeId, gender),
-    REFERENCE_FILES[costumeId],
-  ].filter((f): f is string => Boolean(f));
-
-  for (const file of candidates) {
-    try {
-      const buf = await fs.readFile(path.join(process.cwd(), "public", "costumes", file));
-      if (buf.length > 0) {
-        return { base64: buf.toString("base64"), mimeType: "image/jpeg" };
-      }
-    } catch {
-      /* thu file du phong tiep theo */
+  // Chi dung anh flat-lay trang phuc tren nen trang tinh (KHONG co nguoi, KHONG co boi canh)
+  // de Gemini luon lay khuon mat tu anh chan dung nguoi dung (Anh 1) va chi tham chieu mau/hoa van tu Anh 2.
+  const file = getCostumeGarmentFilename(costumeId, gender);
+  if (!file) return null;
+  try {
+    const buf = await fs.readFile(path.join(process.cwd(), "public", "costumes", file));
+    if (buf.length > 0) {
+      return { base64: buf.toString("base64"), mimeType: "image/jpeg" };
     }
+  } catch {
+    console.warn(`[portrait] Canh bao: khong doc duoc anh flat-lay ${file}.`);
   }
-  console.warn(`[portrait] Canh bao: khong doc duoc anh tham chieu cho ${costumeId} (${gender}).`);
   return null;
 }
 
@@ -250,7 +226,8 @@ export async function POST(req: NextRequest) {
     const result = await generatePortraitImage({
       imageBase64: buffer.toString("base64"),
       mimeType: portrait.type || "image/jpeg",
-      prompt: buildPortraitPrompt(costume, gender),
+      prompt: buildPortraitPrompt(costume, gender, Boolean(reference)),
+      fallbackSingleImagePrompt: buildPortraitPrompt(costume, gender, false),
       apiKey,
       model,
       referenceImageBase64: reference?.base64,
