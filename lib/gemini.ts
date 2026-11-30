@@ -177,9 +177,13 @@ export async function generatePortraitImage(
   const ai = new GoogleGenAI({ apiKey });
   const parts: Array<Record<string, unknown>> = [
     { text: prompt },
+    { text: "IMAGE 1 — FACE IDENTITY REFERENCE (preserve this exact person's face):" },
     { inlineData: { mimeType: portrait.mimeType, data: portrait.base64 } },
   ];
   if (reference) {
+    parts.push({
+      text: "IMAGE 2 — FULL-COLOR VIETNAMESE COSTUME REFERENCE (dress the person from Image 1 in this exact full-color costume):",
+    });
     parts.push({ inlineData: { mimeType: reference.mimeType, data: reference.base64 } });
   }
 

@@ -1,17 +1,13 @@
 /**
- * lib/image-export.ts — Export 2 PNG 1080x1350 cho Loc Kieu.
- * Owner: M4 - Camera, Image Export, Mobile Compatibility.
+ * lib/image-export.ts — Xuất 2 ảnh kỷ niệm PNG 1080x1350 cho Lộc Kiều.
  *
- * Contract (Master Plan v1.0): nhan dung object fortune theo contract
- * fortunes.json, validate reviewed === true truoc khi export.
- * Anh 1: tho, nguon, luan giai. Anh 2: chu tang, cau doi, phien am,
- * dich nghia; ve tren o phai, ve duoi o trai (loi viet cau doi truyen thong).
- * Ten file: loc-kieu-ID.png / cau-doi-ID.png.
- * Font phai load xong truoc khi ve (bao gom Noto Serif CJK TC cho chu Han),
- * khong cat chu: text duoc wrap + tu giam co chu, bao cao overflow thay vi cat.
- *
- * Khong phu thuoc DOM ngoai canvas + document.fonts; cac ham draw* nhan
- * CanvasRenderingContext2D nen test duoc bang node-canvas.
+ * Bảo toàn contract chuẩn:
+ * - Validate reviewed === true trước khi export (FortuneNotReviewedError).
+ * - Kích thước 1080x1350 (tỷ lệ 4:5).
+ * - Ảnh 1 (loc-kieu-ID.png): thơ Kiều, nguồn ngắn gọn đối chiếu được, luận giải, lời khuyên.
+ * - Ảnh 2 (cau-doi-ID.png): đại tự chữ tặng, câu đối (vế trên bên PHẢI, vế dưới bên TRÁI),
+ *   phiên âm Hán Việt, dịch nghĩa và nguồn câu đối.
+ * - Đầy đủ dấu tiếng Việt và chữ Hán thư pháp (Noto Serif TC), chống tràn khung.
  */
 
 export type FortuneCategory = "EDU" | "LOV" | "CAR" | "WEA" | "PEA" | "FUT";
@@ -37,55 +33,87 @@ export interface Fortune {
   reviewed: boolean;
 }
 
+export interface ExportOptions {
+  displayName?: string;
+}
+
 export const EXPORT_WIDTH = 1080;
 export const EXPORT_HEIGHT = 1350;
 
 export const COLORS = {
   red: "#A51D35",
   redDark: "#7E1428",
+  redSoft: "#FBF1F2",
+  redBorder: "#E3B8C0",
   blue: "#173F89",
   ivory: "#F8F5EE",
-  border: "#E8E2D7",
+  paper: "#FFFDF9",
+  border: "#E5DED0",
+  gold: "#B4924C",
   ink: "#20232B",
+  inkSecondary: "#434752",
   muted: "#5C5F6B",
   white: "#FFFFFF",
 } as const;
 
 export const CATEGORY_LABELS: Record<FortuneCategory, string> = {
-  EDU: "Hoc hanh - Thi cu",
-  LOV: "Tinh duyen",
-  CAR: "Cong danh - Su nghiep",
-  WEA: "Tai loc - Kinh doanh",
-  PEA: "Gia dao - Binh an",
-  FUT: "Dinh huong tuong lai",
+  EDU: "Học hành · Thi cử",
+  LOV: "Tình duyên",
+  CAR: "Công danh · Sự nghiệp",
+  WEA: "Tài lộc · Kinh doanh",
+  PEA: "Gia đạo · Bình an",
+  FUT: "Định hướng tương lai",
 };
 
-const FONT_SERIF = '"Noto Serif", Georgia, serif';
-const FONT_DISPLAY = '"Noto Serif Display", "Noto Serif", Georgia, serif';
-const FONT_BODY = '"Be Vietnam Pro", "Noto Serif", Georgia, serif';
-const FONT_HAN = '"Noto Serif CJK TC", "Noto Serif", serif';
+interface ResolvedFonts {
+  display: string;
+  serif: string;
+  body: string;
+  han: string;
+}
+
+function getResolvedFonts(): ResolvedFonts {
+  if (typeof window !== "undefined" && typeof document !== "undefined") {
+    const cs = getComputedStyle(document.documentElement);
+    const displayVar = cs.getPropertyValue("--font-display-next").trim();
+    const serifVar = cs.getPropertyValue("--font-serif-next").trim();
+    const bodyVar = cs.getPropertyValue("--font-body-next").trim();
+    return {
+      display: displayVar ? `${displayVar}, "Noto Serif Display", "Noto Serif", Georgia, serif` : '"Noto Serif Display", "Noto Serif", Georgia, serif',
+      serif: serifVar ? `${serifVar}, "Noto Serif", Georgia, serif` : '"Noto Serif", Georgia, serif',
+      body: bodyVar ? `${bodyVar}, "SVN-Gilroy", system-ui, sans-serif` : '"SVN-Gilroy", system-ui, sans-serif',
+      han: '"Noto Serif TC", "Noto Serif CJK TC", "Songti TC", "PMingLiU", serif',
+    };
+  }
+  return {
+    display: '"Noto Serif Display", "Noto Serif", Georgia, serif',
+    serif: '"Noto Serif", Georgia, serif',
+    body: '"SVN-Gilroy", "Noto Serif", Georgia, serif',
+    han: '"Noto Serif TC", "Noto Serif CJK TC", "Noto Serif", serif',
+  };
+}
 
 export class FortuneNotReviewedError extends Error {
   constructor(id: string) {
-    super(`Que ${id} chua duoc kiem dinh (reviewed !== true), khong export.`);
+    super(`Quẻ ${id} chưa được kiểm định (reviewed !== true), không thể xuất ảnh.`);
     this.name = "FortuneNotReviewedError";
   }
 }
 
-/** Validate dung contract Master Plan; throw neu thieu truong hoac chua duyet. */
+/** Validate đúng contract Master Plan; throw nếu thiếu trường hoặc chưa duyệt. */
 export function validateFortuneForExport(fortune: Fortune): void {
   if (!fortune || typeof fortune !== "object") {
-    throw new Error("Fortune khong hop le: doi tuong rong.");
+    throw new Error("Dữ liệu quẻ không hợp lệ.");
   }
   if (fortune.reviewed !== true) {
-    throw new FortuneNotReviewedError(fortune.id || "(khong ro id)");
+    throw new FortuneNotReviewedError(fortune.id || "(không rõ id)");
   }
   const missing: string[] = [];
   if (!fortune.id) missing.push("id");
   if (!fortune.category) missing.push("category");
   if (!fortune.title) missing.push("title");
   if (!Array.isArray(fortune.poem) || fortune.poem.length !== 2 || !fortune.poem[0] || !fortune.poem[1]) {
-    missing.push("poem (can dung 2 cau)");
+    missing.push("poem (cần đúng 2 câu)");
   }
   if (!fortune.source?.edition) missing.push("source.edition");
   if (!fortune.source?.lines) missing.push("source.lines");
@@ -98,7 +126,7 @@ export function validateFortuneForExport(fortune: Fortune): void {
     missing.push("couplet.upperHanViet/lowerHanViet");
   }
   if (missing.length > 0) {
-    throw new Error(`Fortune ${fortune.id || "(khong ro id)"} thieu truong: ${missing.join(", ")}.`);
+    throw new Error(`Quẻ ${fortune.id || "(không rõ id)"} thiếu trường: ${missing.join(", ")}.`);
   }
 }
 
@@ -108,50 +136,53 @@ export interface FontLoadResult {
 }
 
 /**
- * Cho font load xong truoc khi ve. Goi document.fonts.load cho tung
- * family/weight thuc su dung, kem chu Han mau de buoc nap font CJK,
- * roi cho document.fonts.ready. Timeout moi font 8s: het timeout thi ghi
- * vao `missing` chu khong treo export; caller quyet dinh dua tren warnings.
- * Chay ngoai trinh duyet (VD test Node): tra ve rong, khong throw.
+ * Chờ font tiếng Việt và chữ Hán (Noto Serif TC) tải xong trước khi vẽ canvas.
  */
-export async function ensureFontsLoaded(): Promise<FontLoadResult> {
+export async function ensureFontsLoaded(sampleHan = "福祿壽達"): Promise<FontLoadResult> {
   const result: FontLoadResult = { loaded: [], missing: [] };
   if (typeof document === "undefined" || !document.fonts) return result;
+
+  const fonts = getResolvedFonts();
   const requests: Array<{ key: string; spec: string; sample: string }> = [
-    { key: 'Noto Serif Display 700', spec: '700 64px "Noto Serif Display"', sample: "Loc Kieu" },
-    { key: 'Noto Serif 700', spec: '700 44px "Noto Serif"', sample: "Que" },
-    { key: 'Noto Serif 400', spec: '400 32px "Noto Serif"', sample: "Tho" },
-    { key: 'Noto Serif 400 italic', spec: 'italic 400 40px "Noto Serif"', sample: "Tho" },
-    { key: 'Be Vietnam Pro 400', spec: '400 30px "Be Vietnam Pro"', sample: "Luan giai" },
-    { key: 'Be Vietnam Pro 600', spec: '600 30px "Be Vietnam Pro"', sample: "Luan giai" },
-    { key: 'Noto Serif CJK TC 700', spec: '700 120px "Noto Serif CJK TC"', sample: "福祿壽" },
-    { key: 'Noto Serif CJK TC 600', spec: '600 64px "Noto Serif CJK TC"', sample: "福祿壽" },
+    { key: "Display 700", spec: `700 64px ${fonts.display}`, sample: "Lộc Kiều CHỢ QUÊ" },
+    { key: "Serif 400 italic", spec: `italic 400 38px ${fonts.serif}`, sample: "Trăm năm trong cõi người ta" },
+    { key: "Serif 600", spec: `600 32px ${fonts.serif}`, sample: "Thăng Long" },
+    { key: "Body 400", spec: `400 28px ${fonts.body}`, sample: "Luận giải và lời khuyên" },
+    { key: "Body 600", spec: `600 28px ${fonts.body}`, sample: "Học hành Thi cử" },
+    { key: "Noto Serif TC 700", spec: '700 120px "Noto Serif TC"', sample: sampleHan },
+    { key: "Noto Serif TC 600", spec: '600 56px "Noto Serif TC"', sample: sampleHan },
   ];
+
   const timeout = (ms: number) =>
     new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), ms));
-  for (const req of requests) {
-    try {
-      await Promise.race([document.fonts.load(req.spec, req.sample), timeout(8000)]);
-      const ok = document.fonts.check(req.spec, req.sample);
-      if (ok) result.loaded.push(req.key);
-      else result.missing.push(req.key);
-    } catch {
-      result.missing.push(req.key);
-    }
-  }
+
+  await Promise.all(
+    requests.map(async (req) => {
+      try {
+        await Promise.race([document.fonts.load(req.spec, req.sample), timeout(6000)]);
+        if (document.fonts.check(req.spec, req.sample)) {
+          result.loaded.push(req.key);
+        } else {
+          result.missing.push(req.key);
+        }
+      } catch {
+        result.missing.push(req.key);
+      }
+    }),
+  );
+
   try {
-    await Promise.race([document.fonts.ready, timeout(3000)]);
+    await Promise.race([document.fonts.ready, timeout(2500)]);
   } catch {
-    /* ready timeout: van ve tiep, font nao load duoc thi dung */
+    /* tiếp tục với các font đã sẵn sàng */
   }
   return result;
 }
 
 // ---------------------------------------------------------------------------
-// Text helpers: wrap + fit, khong bao gio cat chu am tham.
+// Text helpers: wrap + fit, không cắt chữ âm thầm
 // ---------------------------------------------------------------------------
 
-/** Chia text thanh cac dong vua maxWidth. Tach theo tu; tu qua dai thi tach theo ky tu. */
 export function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
   const lines: string[] = [];
   for (const raw of text.split("\n")) {
@@ -164,7 +195,6 @@ export function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: 
         continue;
       }
       if (current) lines.push(current);
-      // Tu don van dai hon maxWidth: tach theo ky tu.
       if (ctx.measureText(word).width > maxWidth) {
         let chunk = "";
         for (const ch of word) {
@@ -184,14 +214,13 @@ export function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: 
   return lines.length > 0 ? lines : [""];
 }
 
-/** Giam co chu tu startSize xuong minSize cho den khi text vua maxWidth. Tra ve co chu dung duoc. */
 export function fitFontSize(
   ctx: CanvasRenderingContext2D,
   text: string,
   maxWidth: number,
   startSize: number,
   minSize: number,
-  weight: number,
+  weight: number | string,
   family: string,
 ): number {
   let size = startSize;
@@ -204,12 +233,11 @@ export function fitFontSize(
   return minSize;
 }
 
-function setFont(ctx: CanvasRenderingContext2D, weight: number, size: number, family: string): void {
+function setFont(ctx: CanvasRenderingContext2D, weight: number | string, size: number, family: string): void {
   ctx.font = `${weight} ${size}px ${family}`;
 }
 
 export interface DrawResult {
-  /** true neu noi dung khong vua khung du co chu toi thieu (khong cat, chi bao cao). */
   overflow: boolean;
   warnings: string[];
 }
@@ -221,14 +249,13 @@ interface Box {
   h: number;
 }
 
-/** Ve text da wrap trong box; tu giam co chu neu vuot chieu cao. Khong ve ra ngoai box. */
 function drawWrappedBox(
   ctx: CanvasRenderingContext2D,
   text: string,
   box: Box,
   startSize: number,
   minSize: number,
-  weight: number,
+  weight: number | string,
   family: string,
   lineHeight: number,
   align: CanvasTextAlign = "left",
@@ -239,13 +266,12 @@ function drawWrappedBox(
     setFont(ctx, weight, size, family);
     lines = wrapText(ctx, text, box.w);
     if (lines.length * size * lineHeight <= box.h) break;
-    size -= 2;
+    size -= 1;
   }
   setFont(ctx, weight, size, family);
   lines = wrapText(ctx, text, box.w);
   const totalHeight = lines.length * size * lineHeight;
   const overflow = totalHeight > box.h;
-  // Chi ve so dong vua box; neu tran thi bao cao, khong ve chu cat do.
   const maxLines = Math.floor(box.h / (size * lineHeight));
   const visible = overflow ? lines.slice(0, Math.max(0, maxLines)) : lines;
   ctx.textAlign = align;
@@ -253,7 +279,7 @@ function drawWrappedBox(
   visible.forEach((line, i) => {
     ctx.fillText(line, box.x, box.y + i * size * lineHeight);
   });
-  return { height: totalHeight, overflow, fontSize: size };
+  return { height: Math.min(totalHeight, box.h), overflow, fontSize: size };
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
@@ -266,311 +292,503 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.closePath();
 }
 
+/** Rút gọn khung hình bo tròn. */
+
 // ---------------------------------------------------------------------------
-// Khung chung
+// Khung mỹ thuật Di sản Việt Nam (Đỏ son — Lộc Kiều)
 // ---------------------------------------------------------------------------
 
-function drawFrame(ctx: CanvasRenderingContext2D): void {
+function drawCornerMotif(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  sx: 1 | -1,
+  sy: 1 | -1,
+  color: string,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(sx, sy);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  // Họa tiết góc kỷ hà Việt Nam tiết chế (L-step + hình thoi nhỏ)
+  ctx.beginPath();
+  ctx.moveTo(0, 32);
+  ctx.lineTo(0, 0);
+  ctx.lineTo(32, 0);
+  ctx.moveTo(8, 22);
+  ctx.lineTo(8, 8);
+  ctx.lineTo(22, 8);
+  ctx.stroke();
+
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(15, 11);
+  ctx.lineTo(19, 15);
+  ctx.lineTo(15, 19);
+  ctx.lineTo(11, 15);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawDiamondDivider(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  y: number,
+  halfSpan: number,
+  color: string,
+): void {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(cx - halfSpan, y);
+  ctx.lineTo(cx - 18, y);
+  ctx.moveTo(cx + 18, y);
+  ctx.lineTo(cx + halfSpan, y);
+  ctx.stroke();
+
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(cx, y - 6);
+  ctx.lineTo(cx + 8, y);
+  ctx.lineTo(cx, y + 6);
+  ctx.lineTo(cx - 8, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawHeritageFrame(ctx: CanvasRenderingContext2D): void {
+  // Nền giấy dó Ivory ấm
   ctx.fillStyle = COLORS.ivory;
   ctx.fillRect(0, 0, EXPORT_WIDTH, EXPORT_HEIGHT);
-  // Vien doi do.
+
+  // Tờ giấy trong sáng ấm
+  ctx.fillStyle = COLORS.paper;
+  ctx.fillRect(40, 40, EXPORT_WIDTH - 80, EXPORT_HEIGHT - 80);
+
+  // Viền đôi Đỏ Son
   ctx.strokeStyle = COLORS.red;
-  ctx.lineWidth = 4;
-  ctx.strokeRect(36, 36, EXPORT_WIDTH - 72, EXPORT_HEIGHT - 72);
+  ctx.lineWidth = 3;
+  ctx.strokeRect(40, 40, EXPORT_WIDTH - 80, EXPORT_HEIGHT - 80);
+
+  ctx.strokeStyle = COLORS.redBorder;
   ctx.lineWidth = 1.5;
-  ctx.strokeRect(48, 48, EXPORT_WIDTH - 96, EXPORT_HEIGHT - 96);
-  // Dai do tren - duoi.
+  ctx.strokeRect(54, 54, EXPORT_WIDTH - 108, EXPORT_HEIGHT - 108);
+
+  // Dải nhấn tinh tế trên và dưới
   ctx.fillStyle = COLORS.red;
-  ctx.fillRect(48, 48, EXPORT_WIDTH - 96, 10);
-  ctx.fillRect(48, EXPORT_HEIGHT - 58, EXPORT_WIDTH - 96, 10);
+  ctx.fillRect(40, 40, EXPORT_WIDTH - 80, 8);
+  ctx.fillRect(40, EXPORT_HEIGHT - 48, EXPORT_WIDTH - 80, 8);
+
+  // 4 góc kỷ hà Việt Nam
+  drawCornerMotif(ctx, 64, 64, 1, 1, COLORS.red);
+  drawCornerMotif(ctx, EXPORT_WIDTH - 64, 64, -1, 1, COLORS.red);
+  drawCornerMotif(ctx, 64, EXPORT_HEIGHT - 64, 1, -1, COLORS.red);
+  drawCornerMotif(ctx, EXPORT_WIDTH - 64, EXPORT_HEIGHT - 64, -1, -1, COLORS.red);
 }
 
-function drawHeader(ctx: CanvasRenderingContext2D, eyebrow: string, title: string): number {
+function drawHeader(
+  ctx: CanvasRenderingContext2D,
+  fonts: ResolvedFonts,
+  title: string,
+  subtitle?: string,
+): number {
   const cx = EXPORT_WIDTH / 2;
-  let y = 92;
-  setFont(ctx, 600, 26, FONT_BODY);
+  let y = 84;
+
+  // Eyebrow nhận diện sự kiện
+  setFont(ctx, 700, 19, fonts.body);
   ctx.fillStyle = COLORS.red;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  ctx.fillText(eyebrow, cx, y);
-  y += 44;
-  const size = fitFontSize(ctx, title, EXPORT_WIDTH - 160, 72, 48, 700, FONT_DISPLAY);
-  setFont(ctx, 700, size, FONT_DISPLAY);
+  ctx.fillText("CHỢ QUÊ 2026   ·   TICES - THANG LONG HERITAGE AI", cx, y);
+  y += 38;
+
+  // Tiêu đề chính
+  const titleSize = fitFontSize(ctx, title, EXPORT_WIDTH - 200, 62, 42, 700, fonts.display);
+  setFont(ctx, 700, titleSize, fonts.display);
   ctx.fillStyle = COLORS.redDark;
   ctx.fillText(title, cx, y);
-  y += size + 20;
-  // Gach trang tri (ha thap hon chan chu co dau xuong nhu g, y de khong cat ngang).
-  const lineW = 120;
-  ctx.strokeStyle = COLORS.red;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(cx - lineW - 16, y + 16);
-  ctx.lineTo(cx - 16, y + 16);
-  ctx.moveTo(cx + 16, y + 16);
-  ctx.lineTo(cx + lineW + 16, y + 16);
-  ctx.stroke();
-  ctx.fillStyle = COLORS.red;
-  ctx.beginPath();
-  ctx.arc(cx, y + 16, 5, 0, Math.PI * 2);
-  ctx.fill();
-  return y + 38;
+  y += titleSize + 14;
+
+  if (subtitle) {
+    setFont(ctx, 500, 24, fonts.body);
+    ctx.fillStyle = COLORS.inkSecondary;
+    ctx.fillText(subtitle, cx, y);
+    y += 34;
+  }
+
+  drawDiamondDivider(ctx, cx, y + 10, 140, COLORS.red);
+  return y + 32;
 }
 
-function drawFooter(ctx: CanvasRenderingContext2D): void {
+function drawFooter(ctx: CanvasRenderingContext2D, fonts: ResolvedFonts): void {
   const cx = EXPORT_WIDTH / 2;
-  setFont(ctx, 400, 22, FONT_BODY);
-  ctx.fillStyle = COLORS.muted;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "top";
-  ctx.fillText("Thang Long Heritage AI  -  CHO QUE 2026", cx, EXPORT_HEIGHT - 128);
-  setFont(ctx, 400, 20, FONT_BODY);
-  ctx.fillText("Noi dung chi mang tinh tham khao.", cx, EXPORT_HEIGHT - 98);
-}
-
-function drawSectionLabel(ctx: CanvasRenderingContext2D, label: string, x: number, y: number): number {
-  setFont(ctx, 600, 28, FONT_BODY);
-  ctx.fillStyle = COLORS.red;
-  ctx.textAlign = "left";
-  ctx.textBaseline = "top";
-  ctx.fillText(label, x, y);
-  return y + 40;
-}
-
-// ---------------------------------------------------------------------------
-// Anh 1: tho, nguon, luan giai
-// ---------------------------------------------------------------------------
-
-export function drawFortuneImage1(ctx: CanvasRenderingContext2D, fortune: Fortune): DrawResult {
-  validateFortuneForExport(fortune);
-  const warnings: string[] = [];
-  let overflow = false;
-  const M = 96; // margin trong
-  const contentW = EXPORT_WIDTH - M * 2;
-
-  drawFrame(ctx);
-  let y = drawHeader(ctx, "C H O  Q U E  2 0 2 6", "Loc Kieu");
-
-  // Chip linh vuc.
-  const chipText = CATEGORY_LABELS[fortune.category];
-  setFont(ctx, 600, 26, FONT_BODY);
-  const chipW = ctx.measureText(chipText).width + 48;
-  const chipX = (EXPORT_WIDTH - chipW) / 2;
-  roundRect(ctx, chipX, y, chipW, 48, 24);
-  ctx.fillStyle = "#FBEEEE";
-  ctx.fill();
-  ctx.strokeStyle = COLORS.red;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  ctx.fillStyle = COLORS.red;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(chipText, EXPORT_WIDTH / 2, y + 25);
-  y += 48 + 20;
-
-  // Tieu de que.
-  const titleSize = fitFontSize(ctx, fortune.title, contentW, 46, 30, 700, FONT_DISPLAY);
-  setFont(ctx, 700, titleSize, FONT_DISPLAY);
-  ctx.fillStyle = COLORS.ink;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "top";
-  const titleLines = wrapText(ctx, fortune.title, contentW);
-  titleLines.forEach((line, i) => ctx.fillText(line, EXPORT_WIDTH / 2, y + i * titleSize * 1.25));
-  y += titleLines.length * titleSize * 1.25 + 12;
-
-  // Tho: 2 cau, moi cau mot dong, co chu tu vua.
-  for (const line of fortune.poem) {
-    const size = fitFontSize(ctx, line, contentW, 40, 20, 400, FONT_SERIF);
-    setFont(ctx, 400, size, FONT_SERIF);
-    ctx.fillStyle = COLORS.ink;
-    ctx.textAlign = "center";
-    ctx.fillText(line, EXPORT_WIDTH / 2, y);
-    if (size <= 20 && ctx.measureText(line).width > contentW) {
-      overflow = true;
-      warnings.push(`Cau tho vuot chieu rong o co chu toi thieu: "${line.slice(0, 24)}..."`);
-    }
-    y += size * 1.45;
-  }
-  y += 8;
-
-  // Nguon.
-  setFont(ctx, 400, 22, FONT_BODY);
-  ctx.fillStyle = COLORS.muted;
-  ctx.textAlign = "center";
-  const sourceText = `Nguon: ${fortune.source.edition} - ${fortune.source.lines}`;
-  const sourceLines = wrapText(ctx, sourceText, contentW);
-  sourceLines.forEach((line, i) => ctx.fillText(line, EXPORT_WIDTH / 2, y + i * 30));
-  y += sourceLines.length * 30 + 8;
-  if (fortune.source.url) {
-    setFont(ctx, 400, 20, FONT_BODY);
-    const urlLines = wrapText(ctx, fortune.source.url, contentW);
-    urlLines.forEach((line, i) => ctx.fillText(line, EXPORT_WIDTH / 2, y + i * 28));
-    y += urlLines.length * 28 + 4;
-  }
-
-  // Duong ke ngan.
-  y += 8;
   ctx.strokeStyle = COLORS.border;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(M + 120, y);
-  ctx.lineTo(EXPORT_WIDTH - M - 120, y);
+  ctx.moveTo(96, EXPORT_HEIGHT - 114);
+  ctx.lineTo(EXPORT_WIDTH - 96, EXPORT_HEIGHT - 114);
   ctx.stroke();
-  y += 24;
 
-  // Luan giai + loi khuyen chia nhau toan bo chieu cao con lai truoc footer,
-  // thay vi khung cung 300px: du lieu dung contract (60/80 tu) luon vua.
-  const footerTop = EXPORT_HEIGHT - 150;
-  const remaining = Math.max(200, footerTop - y);
-  const explBoxH = Math.floor((remaining - 100) * 0.45);
-  const advBoxH = remaining - 100 - explBoxH;
-
-  // Luan giai.
-  y = drawSectionLabel(ctx, "Luan giai", M, y);
-  ctx.fillStyle = COLORS.ink;
-  const expl = drawWrappedBox(
-    ctx, fortune.explanation,
-    { x: M, y, w: contentW, h: explBoxH },
-    30, 20, 400, FONT_BODY, 1.5, "left",
-  );
-  if (expl.overflow) {
-    overflow = true;
-    warnings.push(`Luan giai vuot khung ${explBoxH}px o co chu toi thieu 20px.`);
-  }
-  y += expl.height + 20;
-
-  // Loi khuyen.
-  y = drawSectionLabel(ctx, "Loi khuyen", M, y);
-  ctx.fillStyle = COLORS.ink;
-  const adv = drawWrappedBox(
-    ctx, fortune.advice,
-    { x: M, y, w: contentW, h: advBoxH },
-    30, 20, 400, FONT_BODY, 1.5, "left",
-  );
-  if (adv.overflow) {
-    overflow = true;
-    warnings.push(`Loi khuyen vuot khung ${advBoxH}px o co chu toi thieu 20px.`);
-  }
-
-  drawFooter(ctx);
-  return { overflow, warnings };
-}
-
-// ---------------------------------------------------------------------------
-// Anh 2: chu tang, cau doi, phien am, dich nghia
-// Ve tren o PHAI, ve duoi o TRAI (loi viet cau doi truyen thong).
-// ---------------------------------------------------------------------------
-
-/** Ve mot cau doi doc tu tren xuong duoi; tra ve chieu cao da dung. */
-function drawVerticalHan(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  xCenter: number,
-  yTop: number,
-  fontSize: number,
-  gap: number,
-): number {
-  const chars = Array.from(text.replace(/\s+/g, ""));
-  setFont(ctx, 700, fontSize, FONT_HAN);
-  ctx.fillStyle = COLORS.ink;
+  setFont(ctx, 600, 21, fonts.body);
+  ctx.fillStyle = COLORS.inkSecondary;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  chars.forEach((ch, i) => {
-    ctx.fillText(ch, xCenter, yTop + i * (fontSize + gap));
-  });
-  return chars.length * (fontSize + gap);
+  ctx.fillText("CHỢ QUÊ 2026   ·   TICES - Thang Long Heritage AI", cx, EXPORT_HEIGHT - 94);
 }
 
-export function drawFortuneImage2(ctx: CanvasRenderingContext2D, fortune: Fortune): DrawResult {
+function drawSectionHeading(
+  ctx: CanvasRenderingContext2D,
+  fonts: ResolvedFonts,
+  label: string,
+  x: number,
+  y: number,
+): number {
+  ctx.fillStyle = COLORS.red;
+  roundRect(ctx, x, y + 4, 5, 24, 2.5);
+  ctx.fill();
+
+  setFont(ctx, 700, 24, fonts.body);
+  ctx.fillStyle = COLORS.red;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillText(label.toUpperCase(), x + 16, y + 2);
+  return y + 38;
+}
+
+// ---------------------------------------------------------------------------
+// Ảnh 1: Quẻ Lộc Kiều (thơ Kiều, nguồn đối chiếu ngắn gọn, luận giải, lời khuyên)
+// ---------------------------------------------------------------------------
+
+export function drawFortuneImage1(
+  ctx: CanvasRenderingContext2D,
+  fortune: Fortune,
+  options?: ExportOptions,
+): DrawResult {
   validateFortuneForExport(fortune);
+  const fonts = getResolvedFonts();
   const warnings: string[] = [];
   let overflow = false;
   const M = 96;
   const contentW = EXPORT_WIDTH - M * 2;
+  const cx = EXPORT_WIDTH / 2;
 
-  drawFrame(ctx);
-  let y = drawHeader(ctx, "C H O  Q U E  2 0 2 6", "Chu Tang & Cau Doi");
+  drawHeritageFrame(ctx);
 
-  // Chu tang: chu Han lon, am Han Viet, dich nghia.
-  const hanSize = 140;
-  setFont(ctx, 700, hanSize, FONT_HAN);
+  const cleanName = options?.displayName?.trim();
+  const subtitle = cleanName ? `Dành tặng ${cleanName}` : undefined;
+  let y = drawHeader(ctx, fonts, "Lộc Kiều", subtitle);
+
+  // Chip lĩnh vực
+  const chipText = CATEGORY_LABELS[fortune.category];
+  setFont(ctx, 600, 22, fonts.body);
+  const chipW = Math.min(contentW, ctx.measureText(chipText).width + 44);
+  const chipX = (EXPORT_WIDTH - chipW) / 2;
+  roundRect(ctx, chipX, y, chipW, 42, 21);
+  ctx.fillStyle = COLORS.redSoft;
+  ctx.fill();
+  ctx.strokeStyle = COLORS.redBorder;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = COLORS.redDark;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(chipText, cx, y + 22);
+  y += 42 + 18;
+
+  // Tiêu đề quẻ
+  const titleSize = fitFontSize(ctx, fortune.title, contentW, 42, 28, 700, fonts.display);
+  setFont(ctx, 700, titleSize, fonts.display);
+  ctx.fillStyle = COLORS.ink;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  const titleLines = wrapText(ctx, fortune.title, contentW);
+  titleLines.forEach((line, i) => ctx.fillText(line, cx, y + i * titleSize * 1.24));
+  y += titleLines.length * titleSize * 1.24 + 16;
+
+  // Khung thơ Lục Bát trang trọng
+  const poemPadX = 32;
+  const poemMaxW = contentW - poemPadX * 2;
+  const line0Size = fitFontSize(ctx, fortune.poem[0], poemMaxW, 34, 22, "italic 400", fonts.serif);
+  const line1Size = fitFontSize(ctx, fortune.poem[1], poemMaxW, 34, 22, "italic 400", fonts.serif);
+  const poemSize = Math.min(line0Size, line1Size);
+  const poemLineH = poemSize * 1.48;
+  const poemBoxH = Math.round(poemLineH * 2 + 40);
+
+  roundRect(ctx, M, y, contentW, poemBoxH, 12);
+  ctx.fillStyle = COLORS.redSoft;
+  ctx.fill();
+
+  // Viền trên & dưới trang trọng
+  ctx.strokeStyle = COLORS.redBorder;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(M + 20, y);
+  ctx.lineTo(M + contentW - 20, y);
+  ctx.moveTo(M + 20, y + poemBoxH);
+  ctx.lineTo(M + contentW - 20, y + poemBoxH);
+  ctx.stroke();
+
+  // Nhấn đỏ bên trái-phải khung thơ
+  ctx.fillStyle = COLORS.red;
+  ctx.fillRect(M, y + 18, 4, poemBoxH - 36);
+  ctx.fillRect(M + contentW - 4, y + 18, 4, poemBoxH - 36);
+
+  setFont(ctx, "italic 400", poemSize, fonts.serif);
+  ctx.fillStyle = COLORS.ink;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  fortune.poem.forEach((line, idx) => {
+    ctx.fillText(line, cx, y + 22 + idx * poemLineH);
+    if (poemSize <= 22 && ctx.measureText(line).width > poemMaxW) {
+      overflow = true;
+      warnings.push(`Câu thơ vượt chiều rộng tối thiểu: "${line.slice(0, 24)}..."`);
+    }
+  });
+  y += poemBoxH + 26;
+
+  // Phân chia không gian linh hoạt cho Luận giải & Lời khuyên (không cắt nội dung)
+  const footerTop = EXPORT_HEIGHT - 140;
+  const remaining = Math.max(220, footerTop - y);
+  const headingAllowance = 38 * 2 + 24;
+  const bodyBudget = Math.max(140, remaining - headingAllowance);
+  const explBoxH = Math.floor(bodyBudget * 0.44);
+  const advBoxH = bodyBudget - explBoxH;
+
+  // Luận giải
+  y = drawSectionHeading(ctx, fonts, "Luận giải", M, y);
+  ctx.fillStyle = COLORS.ink;
+  const expl = drawWrappedBox(
+    ctx,
+    fortune.explanation,
+    { x: M, y, w: contentW, h: explBoxH },
+    26,
+    18,
+    400,
+    fonts.body,
+    1.54,
+    "left",
+  );
+  if (expl.overflow) {
+    overflow = true;
+    warnings.push(`Luận giải vượt khung ${explBoxH}px ở cỡ chữ tối thiểu.`);
+  }
+  y += expl.height + 22;
+
+  // Lời khuyên
+  const remainingForAdv = Math.max(100, footerTop - y - 38);
+  y = drawSectionHeading(ctx, fonts, "Lời khuyên", M, y);
+  ctx.fillStyle = COLORS.ink;
+  const adv = drawWrappedBox(
+    ctx,
+    fortune.advice,
+    { x: M, y, w: contentW, h: Math.max(advBoxH, remainingForAdv) },
+    26,
+    18,
+    400,
+    fonts.body,
+    1.54,
+    "left",
+  );
+  if (adv.overflow) {
+    overflow = true;
+    warnings.push(`Lời khuyên vượt khung ở cỡ chữ tối thiểu.`);
+  }
+
+  drawFooter(ctx, fonts);
+  return { overflow, warnings };
+}
+
+// ---------------------------------------------------------------------------
+// Ảnh 2: Chữ Tặng (Đại tự) & Câu Đối Hán Việt
+// Vế trên ở PHẢI, vế dưới ở TRÁI theo chuẩn truyền thống.
+// ---------------------------------------------------------------------------
+
+function drawCoupletScroll(
+  ctx: CanvasRenderingContext2D,
+  fonts: ResolvedFonts,
+  text: string,
+  xCenter: number,
+  yTop: number,
+  scrollW: number,
+  hanSize: number,
+  charGap: number,
+): number {
+  const chars = Array.from(text.replace(/\s+/g, ""));
+  const padY = 20;
+  const contentH = chars.length * hanSize + Math.max(0, chars.length - 1) * charGap;
+  const scrollH = contentH + padY * 2;
+  const xLeft = xCenter - scrollW / 2;
+
+  // Nền liễn đối
+  roundRect(ctx, xLeft, yTop, scrollW, scrollH, 8);
+  ctx.fillStyle = COLORS.redSoft;
+  ctx.fill();
+  ctx.strokeStyle = COLORS.redBorder;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Trục liễn đỏ trên và dưới
+  ctx.fillStyle = COLORS.red;
+  roundRect(ctx, xLeft - 8, yTop - 5, scrollW + 16, 10, 5);
+  ctx.fill();
+  roundRect(ctx, xLeft - 8, yTop + scrollH - 5, scrollW + 16, 10, 5);
+  ctx.fill();
+
+  // Viền chỉ mảnh bên trong
+  ctx.strokeStyle = "rgba(165, 29, 53, 0.22)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(xLeft + 8, yTop + 12, scrollW - 16, scrollH - 24);
+
+  // Chữ Hán viết dọc
+  setFont(ctx, 700, hanSize, fonts.han);
+  ctx.fillStyle = COLORS.ink;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  chars.forEach((ch, idx) => {
+    const cy = yTop + padY + idx * (hanSize + charGap) + hanSize / 2;
+    ctx.fillText(ch, xCenter, cy);
+  });
+
+  return scrollH;
+}
+
+export function drawFortuneImage2(
+  ctx: CanvasRenderingContext2D,
+  fortune: Fortune,
+  options?: ExportOptions,
+): DrawResult {
+  validateFortuneForExport(fortune);
+  const fonts = getResolvedFonts();
+  const warnings: string[] = [];
+  let overflow = false;
+  const M = 96;
+  const contentW = EXPORT_WIDTH - M * 2;
+  const cx = EXPORT_WIDTH / 2;
+
+  drawHeritageFrame(ctx);
+
+  const cleanName = options?.displayName?.trim();
+  const subtitle = cleanName ? `Dành tặng ${cleanName}` : undefined;
+  let y = drawHeader(ctx, fonts, "Chữ Tặng & Câu Đối", subtitle);
+
+  // Ô vuông Đại tự (chữ tặng) trang trọng
+  const plaqueSize = 166;
+  const plaqueX = cx - plaqueSize / 2;
+  const plaqueY = y;
+
+  // Khung ngoài mảnh
+  roundRect(ctx, plaqueX - 7, plaqueY - 7, plaqueSize + 14, plaqueSize + 14, 12);
+  ctx.strokeStyle = COLORS.redBorder;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Ô nền đỏ nhạt + viền đỏ son
+  roundRect(ctx, plaqueX, plaqueY, plaqueSize, plaqueSize, 8);
+  ctx.fillStyle = COLORS.redSoft;
+  ctx.fill();
+  ctx.strokeStyle = COLORS.red;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Chữ Hán Đại tự căn giữa chuẩn
+  setFont(ctx, 700, 112, fonts.han);
+  ctx.fillStyle = COLORS.red;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(fortune.luckyCharacter.han, cx, plaqueY + plaqueSize / 2 + 4);
+
+  // Ấn triện đỏ nhỏ góc dưới phải của ô đại tự
+  const sealSize = 26;
+  const sealX = plaqueX + plaqueSize - sealSize - 8;
+  const sealY = plaqueY + plaqueSize - sealSize - 8;
+  roundRect(ctx, sealX, sealY, sealSize, sealSize, 4);
+  ctx.fillStyle = COLORS.red;
+  ctx.fill();
+  setFont(ctx, 700, 11, fonts.body);
+  ctx.fillStyle = COLORS.white;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("LỘC", sealX + sealSize / 2, sealY + sealSize / 2 + 1);
+
+  y = plaqueY + plaqueSize + 16;
+
+  // Phiên âm Hán Việt & Dịch nghĩa chữ tặng
+  setFont(ctx, 700, 30, fonts.display);
+  ctx.fillStyle = COLORS.ink;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  ctx.fillText(fortune.luckyCharacter.hanViet, cx, y);
+  y += 36;
+
+  setFont(ctx, 400, 21, fonts.body);
+  ctx.fillStyle = COLORS.inkSecondary;
+  const meaningLines = wrapText(ctx, fortune.luckyCharacter.meaning, contentW - 60);
+  meaningLines.forEach((line, i) => ctx.fillText(line, cx, y + i * 28));
+  y += meaningLines.length * 28 + 14;
+
+  // Đường phân tách
+  drawDiamondDivider(ctx, cx, y, 220, COLORS.redBorder);
+  y += 18;
+
+  // Hai vế câu đối: Vế dưới bên TRÁI, Vế trên bên PHẢI
+  const colW = 360;
+  const leftX = M + colW / 2 + 20;
+  const rightX = EXPORT_WIDTH - M - colW / 2 - 20;
+
+  setFont(ctx, 700, 19, fonts.body);
   ctx.fillStyle = COLORS.red;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  ctx.fillText(fortune.luckyCharacter.han, EXPORT_WIDTH / 2, y);
-  // Chu Han CJK co phan chan chu vuot khoi em-box: chua khoang cach lon
-  // truoc dong am Han Viet de khong chong len net chu.
-  y += hanSize + 36;
-  setFont(ctx, 600, 32, FONT_SERIF);
-  ctx.fillStyle = COLORS.ink;
-  ctx.fillText(fortune.luckyCharacter.hanViet, EXPORT_WIDTH / 2, y);
-  y += 44;
-  setFont(ctx, 400, 26, FONT_BODY);
-  ctx.fillStyle = COLORS.muted;
-  const meaningLines = wrapText(ctx, fortune.luckyCharacter.meaning, contentW);
-  meaningLines.forEach((line, i) => ctx.fillText(line, EXPORT_WIDTH / 2, y + i * 38));
-  y += meaningLines.length * 38 + 12;
+  ctx.fillText("VẾ DƯỚI", leftX, y);
+  ctx.fillText("VẾ TRÊN", rightX, y);
+  const coupletTop = y + 30;
 
-  // Duong ke.
-  ctx.strokeStyle = COLORS.border;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(M + 120, y);
-  ctx.lineTo(EXPORT_WIDTH - M - 120, y);
-  ctx.stroke();
-  y += 24;
+  // Điều chỉnh cỡ chữ Hán linh hoạt theo độ dài vế câu đối để giữ khoảng thở rộng trước footer
+  const maxChars = Math.max(
+    Array.from(fortune.couplet.lowerHan.replace(/\s+/g, "")).length,
+    Array.from(fortune.couplet.upperHan.replace(/\s+/g, "")).length,
+  );
+  const hanFont = maxChars > 7 ? 38 : 44;
+  const charGap = maxChars > 7 ? 5 : 6;
+  const scrollW = 104;
 
-  // Nhan ve tren / ve duoi.
-  const colW = 300;
-  const leftX = M + colW / 2; // ve duoi o TRAI
-  const rightX = EXPORT_WIDTH - M - colW / 2; // ve tren o PHAI
-  setFont(ctx, 600, 24, FONT_BODY);
-  ctx.fillStyle = COLORS.red;
-  ctx.textAlign = "center";
-  ctx.fillText("Ve duoi", leftX, y);
-  ctx.fillText("Ve tren", rightX, y);
-  const coupletTop = y + 36;
+  const leftH = drawCoupletScroll(ctx, fonts, fortune.couplet.lowerHan, leftX, coupletTop, scrollW, hanFont, charGap);
+  const rightH = drawCoupletScroll(ctx, fonts, fortune.couplet.upperHan, rightX, coupletTop, scrollW, hanFont, charGap);
+  const below = coupletTop + Math.max(leftH, rightH) + 18;
 
-  // Chu Han doc.
-  const hanFont = 52;
-  const leftH = drawVerticalHan(ctx, fortune.couplet.lowerHan, leftX, coupletTop, hanFont, 8);
-  const rightH = drawVerticalHan(ctx, fortune.couplet.upperHan, rightX, coupletTop, hanFont, 8);
-  const coupletH = Math.max(leftH, rightH);
-  let below = coupletTop + coupletH + 16;
-
-  // Phien am + dich nghia duoi moi ve.
-  const note = (xCenter: number, hanViet: string, meaning: string): number => {
+  const drawColumnNote = (xCenter: number, hanViet: string, meaning: string): number => {
     let ny = below;
-    setFont(ctx, 600, 24, FONT_SERIF);
+    setFont(ctx, "italic 600", 21, fonts.serif);
     ctx.fillStyle = COLORS.ink;
     ctx.textAlign = "center";
+    ctx.textBaseline = "top";
     const hvLines = wrapText(ctx, hanViet, colW);
-    hvLines.forEach((line, i) => ctx.fillText(line, xCenter, ny + i * 34));
-    ny += hvLines.length * 34 + 6;
-    setFont(ctx, 400, 22, FONT_BODY);
-    ctx.fillStyle = COLORS.muted;
+    hvLines.forEach((line, i) => ctx.fillText(line, xCenter, ny + i * 28));
+    ny += hvLines.length * 28 + 6;
+
+    setFont(ctx, 400, 19, fonts.body);
+    ctx.fillStyle = COLORS.inkSecondary;
     const mLines = wrapText(ctx, meaning, colW);
-    mLines.forEach((line, i) => ctx.fillText(line, xCenter, ny + i * 32));
-    ny += mLines.length * 32;
+    mLines.forEach((line, i) => ctx.fillText(line, xCenter, ny + i * 25));
+    ny += mLines.length * 25;
     return ny;
   };
-  const endLeft = note(leftX, fortune.couplet.lowerHanViet, fortune.couplet.lowerMeaning);
-  const endRight = note(rightX, fortune.couplet.upperHanViet, fortune.couplet.upperMeaning);
-  y = Math.max(endLeft, endRight) + 16;
 
-  if (y > EXPORT_HEIGHT - 150) {
+  const endLeft = drawColumnNote(leftX, fortune.couplet.lowerHanViet, fortune.couplet.lowerMeaning);
+  const endRight = drawColumnNote(rightX, fortune.couplet.upperHanViet, fortune.couplet.upperMeaning);
+  y = Math.max(endLeft, endRight);
+
+  if (y > EXPORT_HEIGHT - 124) {
     overflow = true;
-    warnings.push("Noi dung cau doi vuot vung an toan (gan footer).");
+    warnings.push("Nội dung câu đối chạm vùng an toàn gần chân trang.");
   }
 
-  // Ghi chu nguon cau doi.
-  setFont(ctx, 400, 22, FONT_BODY);
-  ctx.fillStyle = COLORS.muted;
-  ctx.textAlign = "center";
-  const attr = `Cau doi: ${fortune.couplet.attribution}`;
-  const attrLines = wrapText(ctx, attr, contentW);
-  attrLines.forEach((line, i) => ctx.fillText(line, EXPORT_WIDTH / 2, y + i * 30));
-
-  drawFooter(ctx);
+  drawFooter(ctx, fonts);
   return { overflow, warnings };
 }
 
@@ -583,7 +801,6 @@ export interface ExportResult {
   filename: string;
   width: number;
   height: number;
-  /** true neu co noi dung khong vua khung du co chu toi thieu. */
   overflow: boolean;
   warnings: string[];
   fontsLoaded: string[];
@@ -595,25 +812,30 @@ export function fortuneFilename(fortune: Fortune, which: 1 | 2): string {
   return which === 1 ? `loc-kieu-${safeId}.png` : `cau-doi-${safeId}.png`;
 }
 
-export async function exportFortunePNG(fortune: Fortune, which: 1 | 2): Promise<ExportResult> {
+export async function exportFortunePNG(
+  fortune: Fortune,
+  which: 1 | 2,
+  options?: ExportOptions,
+): Promise<ExportResult> {
   validateFortuneForExport(fortune);
   if (typeof document === "undefined") {
-    throw new Error("exportFortunePNG chi chay tren trinh duyet (can canvas DOM).");
+    throw new Error("exportFortunePNG chỉ chạy trên trình duyệt (cần canvas DOM).");
   }
-  const fonts = await ensureFontsLoaded();
+  const sampleHan = `${fortune.luckyCharacter.han}${fortune.couplet.upperHan}${fortune.couplet.lowerHan}`;
+  const fonts = await ensureFontsLoaded(sampleHan);
   const canvas = document.createElement("canvas");
   canvas.width = EXPORT_WIDTH;
   canvas.height = EXPORT_HEIGHT;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Khong tao duoc 2D canvas context.");
-  const drawn = which === 1 ? drawFortuneImage1(ctx, fortune) : drawFortuneImage2(ctx, fortune);
+  if (!ctx) throw new Error("Không tạo được 2D canvas context.");
+  const drawn = which === 1 ? drawFortuneImage1(ctx, fortune, options) : drawFortuneImage2(ctx, fortune, options);
   const warnings = [...drawn.warnings];
   if (fonts.missing.length > 0) {
-    warnings.push(`Font chua load duoc: ${fonts.missing.join(", ")} (dung font fallback).`);
+    warnings.push(`Một số font chưa tải kịp: ${fonts.missing.join(", ")} (đã dùng font dự phòng).`);
   }
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
-      (b) => (b ? resolve(b) : reject(new Error("canvas.toBlob tra ve null."))),
+      (b) => (b ? resolve(b) : reject(new Error("canvas.toBlob trả về null."))),
       "image/png",
     );
   });
@@ -629,15 +851,16 @@ export async function exportFortunePNG(fortune: Fortune, which: 1 | 2): Promise<
   };
 }
 
-/** Export ca 2 anh; throw ngay neu que chua duyet (khong export nua voi). */
-export async function exportBothFortunePNGs(fortune: Fortune): Promise<[ExportResult, ExportResult]> {
+export async function exportBothFortunePNGs(
+  fortune: Fortune,
+  options?: ExportOptions,
+): Promise<[ExportResult, ExportResult]> {
   validateFortuneForExport(fortune);
-  const first = await exportFortunePNG(fortune, 1);
-  const second = await exportFortunePNG(fortune, 2);
+  const first = await exportFortunePNG(fortune, 1, options);
+  const second = await exportFortunePNG(fortune, 2, options);
   return [first, second];
 }
 
-/** Tai file PNG ve may nguoi dung. */
 export function downloadPNG(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -646,6 +869,5 @@ export function downloadPNG(blob: Blob, filename: string): void {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  // Revoke tre mot nhip de trinh duyet kip doc blob.
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

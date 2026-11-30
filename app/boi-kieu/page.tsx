@@ -1,9 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Download, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Download,
+  Loader2,
+  RotateCcw,
+  Sparkles,
+} from "lucide-react";
 import fortunesRaw from "@/data/fortunes.json";
 import {
+  CATEGORY_LABELS,
   countByCategory,
   filterReviewedFortunes,
   pickRandomFortune,
@@ -14,187 +22,280 @@ import { FortuneCard } from "@/components/kieu/FortuneCard";
 import { CoupletCard } from "@/components/kieu/CoupletCard";
 import { downloadPNG, exportFortunePNG } from "@/lib/image-export";
 
-/**
- * app/boi-kieu/page.tsx - M2 (Lộc Kiều).
- *
- * Luồng: chọn 1 trong 6 nhóm -> nhập tên tùy chọn -> bốc quẻ ngẫu nhiên
- * trong nhóm, CHỈ từ dữ liệu đã kiểm định (reviewed === true và vượt qua
- * lib/validation.ts). Không gọi AI realtime, không phán quyết tương lai.
- *
- * TRẠNG THÁI DỮ LIỆU 30/11/2026 13:00 ICT (M6): data/fortunes.json da co
- * 24 que da kiem dinh cua Gemini (4 que/nhom x 6 nhom, reviewed === true).
- * Trang loc cung qua lib/validation.ts truoc khi boc.
- */
+type Phase = "select" | "drawing" | "result";
 
+/**
+ * app/boi-kieu/page.tsx — Trải nghiệm Lộc Kiều.
+ * Luồng progressive disclosure: Chọn lĩnh vực → Gieo quẻ → Nhận quẻ & câu đối → Lưu 2 ảnh PNG.
+ * Chỉ bốc từ bộ 24 quẻ đã kiểm định (reviewed === true) qua lib/validation.ts.
+ */
 export default function BoiKieuPage() {
-  // Lọc cứng ngay từ dữ liệu thô: quẻ chưa duyệt hoặc sai contract
-  // không bao giờ lọt vào danh sách bốc.
   const { valid: reviewedFortunes } = useMemo(
     () => filterReviewedFortunes(fortunesRaw),
-    []
+    [],
   );
-  const counts = useMemo(() => countByCategory(reviewedFortunes), [reviewedFortunes]);
+  const counts = useMemo(
+    () => countByCategory(reviewedFortunes),
+    [reviewedFortunes],
+  );
 
   const [category, setCategory] = useState<FortuneCategory>("EDU");
   const [name, setName] = useState("");
+  const [phase, setPhase] = useState<Phase>("select");
   const [drawn, setDrawn] = useState<Fortune | null>(null);
-  const [exportNotice, setExportNotice] = useState("");
+  const [exportingKind, setExportingKind] = useState<"fortune" | "couplet" | null>(null);
+  const [exportStatus, setExportStatus] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const drawTimerRef = useRef<number | null>(null);
+  const resultTopRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (drawTimerRef.current !== null) {
+        window.clearTimeout(drawTimerRef.current);
+      }
+    };
+  }, []);
 
   const hasData = reviewedFortunes.length > 0;
   const hasCategoryData = counts[category] > 0;
   const displayName = name.trim();
 
   function handleDraw() {
+    if (!hasData || !hasCategoryData || phase === "drawing") return;
     const fortune = pickRandomFortune(reviewedFortunes, category);
-    if (fortune) {
+    if (!fortune) return;
+
+    setExportStatus(null);
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (prefersReducedMotion) {
       setDrawn(fortune);
-      setExportNotice("");
+      setPhase("result");
+      return;
     }
+
+    setPhase("drawing");
+    drawTimerRef.current = window.setTimeout(() => {
+      setDrawn(fortune);
+      setPhase("result");
+      drawTimerRef.current = null;
+      window.requestAnimationFrame(() => {
+        resultTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }, 820);
   }
 
-  // M5 tích hợp 12:46: lib/image-export.ts đã có (M4 bàn giao 12:45),
-  // nối nút tải sang export thật: ảnh 1 loc-kieu-ID.png (thơ, nguồn, luận),
-  // ảnh 2 cau-doi-ID.png (chữ tặng, câu đối, phiên âm, dịch nghĩa),
-  // PNG 1080x1350, vế trên ở phải, vế dưới ở trái.
-  const [exporting, setExporting] = useState(false);
+  function handleReset() {
+    if (drawTimerRef.current !== null) {
+      window.clearTimeout(drawTimerRef.current);
+      drawTimerRef.current = null;
+    }
+    setDrawn(null);
+    setExportStatus(null);
+    setPhase("select");
+  }
 
   async function handleExport(kind: "fortune" | "couplet") {
-    if (!drawn || exporting) return;
-    setExporting(true);
-    setExportNotice("Đang tạo ảnh PNG, bạn chờ một chút...");
+    if (!drawn || exportingKind) return;
+    setExportingKind(kind);
+    setExportStatus(null);
     try {
-      const result = await exportFortunePNG(drawn, kind === "fortune" ? 1 : 2);
+      const result = await exportFortunePNG(drawn, kind === "fortune" ? 1 : 2, {
+        displayName: displayName || undefined,
+      });
       downloadPNG(result.blob, result.filename);
-      const warn =
-        result.warnings.length > 0 ? ` Lưu ý: ${result.warnings.join(" ")}` : "";
-      setExportNotice(`Đã tải ${result.filename} (1080x1350).${warn}`);
+      setExportStatus({
+        type: "success",
+        text:
+          kind === "fortune"
+            ? "Đã lưu ảnh Quẻ Kiều vào thiết bị."
+            : "Đã lưu ảnh Câu đối vào thiết bị.",
+      });
     } catch (err) {
-      setExportNotice(
-        `Không tạo được ảnh PNG: ${err instanceof Error ? err.message : "lỗi không rõ"}. Bạn thử lại sau.`
-      );
+      setExportStatus({
+        type: "error",
+        text: `Không tạo được ảnh PNG: ${
+          err instanceof Error ? err.message : "lỗi không xác định"
+        }. Bạn vui lòng thử lại.`,
+      });
     } finally {
-      setExporting(false);
+      setExportingKind(null);
     }
   }
 
   return (
-    <div className="container">
-      <section className="module-hero module-hero--red">
-        <h1>Lộc Kiều</h1>
-        <p>
-          Bạn chọn một lĩnh vực, bốc một quẻ tuyển chọn từ Truyện Kiều và nhận
-          câu đối chữ Hán tặng kèm. Quẻ chỉ mang tính tham khảo, không phán
-          quyết tương lai.
-        </p>
-      </section>
-
+    <div className="container feature-stack">
       {!hasData ? (
-        <div
-          className="card card--red"
-          role="alert"
-          style={{ marginBottom: 16 }}
-        >
-          <h2 style={{ color: "var(--heritage-red)" }}>
-            Chưa có quẻ đã kiểm định - đang chờ Gemini bàn giao
-          </h2>
-          <p style={{ marginBottom: 0 }}>
-            Hiện chưa có quẻ nào đã kiểm định để bốc. Dữ liệu quẻ do Gemini
-            bàn giao sau khi kiểm tra nguồn thơ, luận giải và câu đối. Bạn vui
-            lòng quay lại sau khi dữ liệu được cập nhật.
-          </p>
+        <div className="alert alert--error" role="alert">
+          <AlertCircle size={18} className="alert__icon" aria-hidden="true" />
+          <span>Hiện chưa có dữ liệu quẻ kiểm định. Bạn vui lòng quay lại sau.</span>
         </div>
       ) : null}
 
-      <CategoryPicker
-        selected={category}
-        counts={counts}
-        onSelect={(next) => {
-          setCategory(next);
-          setDrawn(null);
-          setExportNotice("");
-        }}
-        disabled={!hasData}
-      />
+      {phase === "select" ? (
+        <section className="surface surface--red feature-stack" aria-label="Thiết lập gieo quẻ Lộc Kiều">
+          <CategoryPicker
+            selected={category}
+            counts={counts}
+            onSelect={(next) => {
+              setCategory(next);
+              setExportStatus(null);
+            }}
+            disabled={!hasData}
+          />
 
-      <div style={{ marginBottom: 16 }}>
-        <label
-          htmlFor="boi-kieu-name"
-          style={{ display: "block", fontWeight: 700, marginBottom: 8 }}
-        >
-          2. Tên của bạn (tùy chọn, để cá nhân hóa quẻ)
-        </label>
-        <input
-          id="boi-kieu-name"
-          type="text"
-          value={name}
-          maxLength={50}
-          placeholder="Ví dụ: Minh Anh"
-          onChange={(event) => setName(event.target.value)}
-          style={{
-            width: "100%",
-            minHeight: 48,
-            padding: "12px 16px",
-            borderRadius: "var(--radius-md)",
-            border: "1px solid var(--border)",
-            fontFamily: "var(--font-body)",
-            fontSize: 16,
-            background: "var(--white)",
-            color: "var(--ink)",
-          }}
-        />
-      </div>
-
-      <button
-        type="button"
-        className="btn btn--red btn--block"
-        onClick={handleDraw}
-        disabled={!hasData || !hasCategoryData}
-        style={{ marginBottom: 8 }}
-      >
-        <Sparkles size={18} aria-hidden="true" /> Bốc quẻ
-      </button>
-      {hasData && !hasCategoryData ? (
-        <p className="small muted" role="status">
-          Nhóm này chưa có quẻ đã kiểm định. Bạn hãy chọn nhóm khác.
-        </p>
-      ) : null}
-      {!hasData ? (
-        <p className="small muted" role="status">
-          Nút bốc quẻ đang tắt vì chưa có quẻ đã kiểm định.
-        </p>
-      ) : null}
-
-      {drawn ? (
-        <div style={{ display: "grid", gap: 16, marginTop: 16 }}>
-          <FortuneCard fortune={drawn} displayName={displayName || undefined} />
-          <CoupletCard couplet={drawn.couplet} />
-
-          <div style={{ display: "grid", gap: 8 }}>
-            <button
-              type="button"
-              className="btn btn--outline btn--block"
-              onClick={() => handleExport("fortune")}
-            >
-              <Download size={18} aria-hidden="true" /> Tải ảnh quẻ (PNG 1080x1350)
-            </button>
-            <button
-              type="button"
-              className="btn btn--outline btn--block"
-              onClick={() => handleExport("couplet")}
-            >
-              <Download size={18} aria-hidden="true" /> Tải ảnh câu đối (PNG 1080x1350)
-            </button>
-            {exportNotice ? (
-              <p className="small" role="status" style={{ marginBottom: 0 }}>
-                {exportNotice}
-              </p>
-            ) : null}
+          <div className="field-group">
+            <label htmlFor="boi-kieu-name" className="field-label">
+              Tên của bạn <span className="field-label__opt">(tùy chọn)</span>
+            </label>
+            <input
+              id="boi-kieu-name"
+              type="text"
+              className="text-input"
+              value={name}
+              maxLength={50}
+              autoComplete="given-name"
+              placeholder="Ví dụ: Minh Anh — ghi tặng lên quẻ"
+              onChange={(event) => setName(event.target.value)}
+            />
           </div>
 
-          <p className="small muted">
-            Quẻ được tuyển chọn từ Truyện Kiều theo ấn bản đã ghi ở trên. Nội
-            dung chỉ mang tính tham khảo, không phán quyết tương lai.
+          <button
+            type="button"
+            className="btn btn--red btn--lg btn--block"
+            onClick={handleDraw}
+            disabled={!hasData || !hasCategoryData}
+          >
+            <Sparkles size={19} strokeWidth={2} aria-hidden="true" />
+            Gieo quẻ Lộc Kiều
+          </button>
+        </section>
+      ) : null}
+
+      {phase === "drawing" ? (
+        <section
+          className="ritual-stage"
+          role="status"
+          aria-live="polite"
+          aria-label="Đang gieo quẻ Lộc Kiều"
+        >
+          <div className="ritual-tube" aria-hidden="true">
+            <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+              <rect
+                x="10"
+                y="13"
+                width="16"
+                height="18"
+                rx="3"
+                stroke="currentColor"
+                strokeWidth="2"
+              />
+              <path
+                d="M14 13L12.5 5.5M18 13V4M22 13L23.5 6"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+              <path d="M10 19H26" stroke="currentColor" strokeWidth="1.5" />
+            </svg>
+          </div>
+          <h1 className="font-display ritual-stage__title">Đang gieo quẻ...</h1>
+          <p className="ritual-stage__sub">
+            Lĩnh vực: {CATEGORY_LABELS[category]}
           </p>
+        </section>
+      ) : null}
+
+      {phase === "result" && drawn ? (
+        <div ref={resultTopRef} className="feature-stack">
+          <div className="result-bar">
+            <span className="pill-badge pill-badge--red">
+              {CATEGORY_LABELS[drawn.category]}
+            </span>
+            <button
+              type="button"
+              className="btn btn--outline btn--sm"
+              onClick={handleReset}
+            >
+              <RotateCcw size={15} strokeWidth={2} aria-hidden="true" />
+              Gieo quẻ mới
+            </button>
+          </div>
+
+          <FortuneCard
+            fortune={drawn}
+            displayName={displayName || undefined}
+          />
+
+          <CoupletCard
+            couplet={drawn.couplet}
+            luckyCharacter={drawn.luckyCharacter}
+          />
+
+          <section className="surface feature-stack" aria-label="Lưu ảnh kỷ niệm Lộc Kiều">
+            <div className="export-actions export-actions--two">
+              <button
+                type="button"
+                className="btn btn--red btn--lg btn--block"
+                disabled={exportingKind !== null}
+                onClick={() => handleExport("fortune")}
+              >
+                {exportingKind === "fortune" ? (
+                  <Loader2 size={18} className="spin-icon" aria-hidden="true" />
+                ) : (
+                  <Download size={18} strokeWidth={2} aria-hidden="true" />
+                )}
+                {exportingKind === "fortune" ? "Đang tạo ảnh..." : "Lưu ảnh Quẻ Kiều"}
+              </button>
+
+              <button
+                type="button"
+                className="btn btn--red-outline btn--lg btn--block"
+                disabled={exportingKind !== null}
+                onClick={() => handleExport("couplet")}
+              >
+                {exportingKind === "couplet" ? (
+                  <Loader2 size={18} className="spin-icon" aria-hidden="true" />
+                ) : (
+                  <Download size={18} strokeWidth={2} aria-hidden="true" />
+                )}
+                {exportingKind === "couplet" ? "Đang tạo ảnh..." : "Lưu ảnh Câu đối"}
+              </button>
+            </div>
+
+            {exportStatus ? (
+              <div
+                className={`alert ${
+                  exportStatus.type === "success" ? "alert--success" : "alert--error"
+                }`}
+                role="status"
+                aria-live="polite"
+              >
+                {exportStatus.type === "success" ? (
+                  <CheckCircle2 size={17} className="alert__icon" aria-hidden="true" />
+                ) : (
+                  <AlertCircle size={17} className="alert__icon" aria-hidden="true" />
+                )}
+                <span>{exportStatus.text}</span>
+              </div>
+            ) : null}
+
+            <button
+              type="button"
+              className="btn btn--ghost btn--block"
+              onClick={handleReset}
+            >
+              <RotateCcw size={16} strokeWidth={2} aria-hidden="true" />
+              Chọn lĩnh vực khác và gieo quẻ mới
+            </button>
+          </section>
         </div>
       ) : null}
     </div>

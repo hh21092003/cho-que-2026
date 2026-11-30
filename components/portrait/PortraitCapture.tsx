@@ -1,10 +1,7 @@
-/**
- * components/portrait/PortraitCapture.tsx (M3)
- * Chup (camera truoc tren mobile) hoac upload anh chan dung.
- * Chi hien thi ban xem truoc o client; anh chi duoc gui khi ban bam nut tao anh
- * va da dong y. Khong tu dong upload.
- */
+"use client";
+
 import { useRef } from "react";
+import { Camera, Check, RefreshCw, Upload } from "lucide-react";
 
 interface Props {
   previewUrl: string | null;
@@ -12,7 +9,14 @@ interface Props {
   disabled?: boolean;
 }
 
-export default function PortraitCapture({ previewUrl, onFile, disabled }: Props) {
+/**
+ * Chụp ảnh bằng camera trước (capture="user") hoặc tải ảnh chân dung từ thiết bị.
+ */
+export default function PortraitCapture({
+  previewUrl,
+  onFile,
+  disabled = false,
+}: Props) {
   const cameraRef = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
 
@@ -24,75 +28,96 @@ export default function PortraitCapture({ previewUrl, onFile, disabled }: Props)
 
   return (
     <div>
-      {/* Input rieng cho camera: capture="user" mo camera truoc tren mobile. */}
+      {/* Giữ nguyên camera trước capture="user" */}
       <input
         ref={cameraRef}
         type="file"
         accept="image/*"
         capture="user"
-        hidden
+        className="sr-only"
+        aria-label="Chụp ảnh chân dung bằng camera trước"
         onChange={handleChange}
       />
       <input
         ref={uploadRef}
         type="file"
         accept="image/*"
-        hidden
+        className="sr-only"
+        aria-label="Tải ảnh chân dung từ thiết bị"
         onChange={handleChange}
       />
-      <div style={{ display: "flex", gap: 8 }}>
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => cameraRef.current?.click()}
-          style={btnStyle}
-        >
-          Chup anh
-        </button>
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => uploadRef.current?.click()}
-          style={btnStyle}
-        >
-          Tai anh len
-        </button>
-      </div>
 
-      {previewUrl && (
-        <div style={{ marginTop: 12 }}>
-          <img
-            src={previewUrl}
-            alt="Anh chan dung ban vua chon, xem truoc khi gui cho AI"
-            style={{
-              width: "100%",
-              maxWidth: 360,
-              aspectRatio: "4 / 5",
-              objectFit: "cover",
-              borderRadius: 12,
-              border: "1px solid #E8E2D7",
-              display: "block",
-            }}
-          />
-          <p style={{ fontSize: 13, color: "#6B7280", marginTop: 8, lineHeight: 1.5 }}>
-            Day la anh xem truoc. Anh chi duoc gui cho dich vu AI khi ban tick dong y
-            va bam "Tao anh co phuc".
-          </p>
+      {!previewUrl ? (
+        <>
+          <div className="capture-actions">
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => cameraRef.current?.click()}
+              className="btn btn--blue"
+            >
+              <Camera size={18} strokeWidth={2} aria-hidden="true" />
+              Chụp ảnh
+            </button>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => uploadRef.current?.click()}
+              className="btn btn--blue-outline"
+            >
+              <Upload size={18} strokeWidth={2} aria-hidden="true" />
+              Tải ảnh lên
+            </button>
+          </div>
+
+          <div className="photo-guide" aria-label="Hướng dẫn chụp ảnh nhanh">
+            <span className="photo-guide__item">
+              <Check size={13} aria-hidden="true" />
+              Nhìn thẳng, rõ mặt
+            </span>
+            <span className="photo-guide__item">
+              <Check size={13} aria-hidden="true" />
+              Đủ ánh sáng
+            </span>
+            <span className="photo-guide__item">
+              <Check size={13} aria-hidden="true" />
+              JPG / PNG / WebP dưới 2MB
+            </span>
+          </div>
+        </>
+      ) : (
+        <div className="portrait-preview">
+          <div className="portrait-preview__frame">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={previewUrl}
+              alt="Ảnh chân dung bạn vừa chọn"
+              className="portrait-preview__img"
+            />
+          </div>
+
+          <div className="capture-actions" style={{ width: "100%", maxWidth: 280 }}>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => cameraRef.current?.click()}
+              className="btn btn--outline btn--sm"
+            >
+              <RefreshCw size={15} strokeWidth={2} aria-hidden="true" />
+              Chụp lại
+            </button>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => uploadRef.current?.click()}
+              className="btn btn--outline btn--sm"
+            >
+              <Upload size={15} strokeWidth={2} aria-hidden="true" />
+              Đổi ảnh
+            </button>
+          </div>
         </div>
       )}
     </div>
   );
 }
-
-const btnStyle: React.CSSProperties = {
-  flex: 1,
-  padding: "12px 8px",
-  borderRadius: 10,
-  border: "1px solid #173F89",
-  background: "#FFFFFF",
-  color: "#173F89",
-  fontWeight: 600,
-  fontSize: 15,
-  cursor: "pointer",
-  fontFamily: "inherit",
-};

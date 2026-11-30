@@ -1,53 +1,70 @@
-import type { Couplet } from "@/lib/validation";
+import type { Couplet, LuckyCharacter } from "@/lib/validation";
 
 interface CoupletCardProps {
   couplet: Couplet;
+  luckyCharacter?: LuckyCharacter;
 }
 
 /**
- * Thẻ câu đối: vế trên ở PHẢI, vế dưới ở TRÁI (theo Master Plan v1.0,
- * áp dụng cả cho hiển thị web và ảnh PNG xuất ra).
- * Mỗi vế gồm chữ Hán, âm Hán Việt và dịch nghĩa.
+ * Thẻ Chữ tặng (Đại tự) & Câu đối Hán Việt:
+ * - Chữ Hán đại tự trình bày trang trọng trong khung ô vuông đỏ son.
+ * - Hai vế câu đối viết dọc cân đối: Vế trên ở PHẢI, Vế dưới ở TRÁI.
  */
-export function CoupletCard({ couplet }: CoupletCardProps) {
+export function CoupletCard({ couplet, luckyCharacter }: CoupletCardProps) {
+  const lowerChars = Array.from(couplet.lowerHan.replace(/\s+/g, ""));
+  const upperChars = Array.from(couplet.upperHan.replace(/\s+/g, ""));
+
   return (
-    <article className="card card--red" aria-label="Câu đối tặng kèm">
-      <h2 style={{ color: "var(--heritage-red)" }}>Câu đối tặng bạn</h2>
-      <div style={{ display: "flex", gap: 12 }}>
-        {/* Vế dưới hiển thị ở cột trái. */}
-        <section style={{ flex: 1, textAlign: "center" }} aria-label="Vế dưới">
-          <p className="small muted" style={{ marginBottom: 4 }}>
-            Vế dưới
-          </p>
-          <p className="han" style={{ fontSize: 28, fontWeight: 700, marginBottom: 4 }}>
-            {couplet.lowerHan}
-          </p>
-          <p style={{ marginBottom: 4 }}>
-            <em>{couplet.lowerHanViet}</em>
-          </p>
-          <p className="small" style={{ marginBottom: 0 }}>
-            {couplet.lowerMeaning}
-          </p>
+    <article className="couplet-sheet" aria-label="Chữ tặng và câu đối Hán Việt">
+      {luckyCharacter ? (
+        <section className="dai-tu" aria-label={`Chữ tặng ${luckyCharacter.hanViet}`}>
+          <p className="dai-tu__eyebrow">Chữ tặng đầu xuân</p>
+          <div className="dai-tu__plaque">
+            <span className="dai-tu__glyph" lang="zh-Hant">
+              {luckyCharacter.han}
+            </span>
+          </div>
+          <p className="dai-tu__hanviet">{luckyCharacter.hanViet}</p>
+          <p className="dai-tu__meaning">{luckyCharacter.meaning}</p>
         </section>
-        {/* Vế trên hiển thị ở cột phải. */}
-        <section style={{ flex: 1, textAlign: "center" }} aria-label="Vế trên">
-          <p className="small muted" style={{ marginBottom: 4 }}>
-            Vế trên
-          </p>
-          <p className="han" style={{ fontSize: 28, fontWeight: 700, marginBottom: 4 }}>
-            {couplet.upperHan}
-          </p>
-          <p style={{ marginBottom: 4 }}>
-            <em>{couplet.upperHanViet}</em>
-          </p>
-          <p className="small" style={{ marginBottom: 0 }}>
-            {couplet.upperMeaning}
-          </p>
+      ) : null}
+
+      <p
+        className="dai-tu__eyebrow"
+        style={{ textAlign: "center", marginBottom: 14 }}
+      >
+        Câu đối Hán Việt tặng bạn
+      </p>
+
+      <div className="couplet-grid">
+        {/* Vế dưới đặt bên TRÁI theo chuẩn câu đối truyền thống */}
+        <section className="couplet-col" aria-label="Vế dưới">
+          <p className="couplet-col__label">Vế dưới</p>
+          <div className="couplet-scroll" lang="zh-Hant" aria-label={couplet.lowerHan}>
+            {lowerChars.map((ch, idx) => (
+              <span key={`lower-${idx}`} className="couplet-scroll__char">
+                {ch}
+              </span>
+            ))}
+          </div>
+          <p className="couplet-col__hanviet">{couplet.lowerHanViet}</p>
+          <p className="couplet-col__meaning">{couplet.lowerMeaning}</p>
+        </section>
+
+        {/* Vế trên đặt bên PHẢI theo chuẩn câu đối truyền thống */}
+        <section className="couplet-col" aria-label="Vế trên">
+          <p className="couplet-col__label">Vế trên</p>
+          <div className="couplet-scroll" lang="zh-Hant" aria-label={couplet.upperHan}>
+            {upperChars.map((ch, idx) => (
+              <span key={`upper-${idx}`} className="couplet-scroll__char">
+                {ch}
+              </span>
+            ))}
+          </div>
+          <p className="couplet-col__hanviet">{couplet.upperHanViet}</p>
+          <p className="couplet-col__meaning">{couplet.upperMeaning}</p>
         </section>
       </div>
-      <p className="small muted" style={{ marginTop: 12, marginBottom: 0 }}>
-        Nguồn câu đối: {couplet.attribution}
-      </p>
     </article>
   );
 }

@@ -23,7 +23,10 @@ import costumesData from "@/data/costumes.json";
 import {
   buildPortraitPrompt,
   findReviewedCostume,
+  getCostumePreviewFilename,
   loadCostumes,
+  normalizePortraitGender,
+  type PortraitGender,
 } from "@/lib/costumes";
 
 export const runtime = "nodejs";
@@ -52,18 +55,26 @@ const REFERENCE_FILES: Record<string, string> = {
 };
 
 async function loadReferenceImage(
-  costumeId: string
+  costumeId: string,
+  gender: PortraitGender
 ): Promise<{ base64: string; mimeType: string } | null> {
-  const file = REFERENCE_FILES[costumeId];
-  if (!file) return null;
-  try {
-    const buf = await fs.readFile(path.join(process.cwd(), "public", "costumes", file));
-    if (buf.length === 0) return null;
-    return { base64: buf.toString("base64"), mimeType: "image/jpeg" };
-  } catch {
-    console.warn(`[portrait] Canh bao: khong doc duoc anh tham chieu ${file}.`);
-    return null;
+  const candidates = [
+    getCostumePreviewFilename(costumeId, gender),
+    REFERENCE_FILES[costumeId],
+  ].filter((f): f is string => Boolean(f));
+
+  for (const file of candidates) {
+    try {
+      const buf = await fs.readFile(path.join(process.cwd(), "public", "costumes", file));
+      if (buf.length > 0) {
+        return { base64: buf.toString("base64"), mimeType: "image/jpeg" };
+      }
+    } catch {
+      /* thu file du phong tiep theo */
+    }
   }
+  console.warn(`[portrait] Canh bao: khong doc duoc anh tham chieu cho ${costumeId} (${gender}).`);
+  return null;
 }
 
 /** Kiem tra magic bytes that (lay tu gemini.ts cua Gemini G03). */
@@ -230,18 +241,19 @@ export async function POST(req: NextRequest) {
         "File anh khong dung dinh dang anh that (JPEG, PNG, WebP). Ban chon file anh khac."
       );
     }
-    const reference = await loadReferenceImage(costumeId);
+    const gender = normalizePortraitGender(form.get("gender"));
+    const reference = await loadReferenceImage(costumeId, gender);
     const result = await generatePortraitImage({
       imageBase64: buffer.toString("base64"),
       mimeType: portrait.type || "image/jpeg",
-      prompt: buildPortraitPrompt(costume),
+      prompt: buildPortraitPrompt(costume, gender),
       apiKey,
       model,
       referenceImageBase64: reference?.base64,
       referenceMimeType: reference?.mimeType,
     });
     console.info(
-      `[portrait] OK costume=${costumeId} size=${portrait.size} mime=${portrait.type}`
+      `[portrait] OK costume=${costumeId} gender=${gender} size=${portrait.size} mime=${portrait.type}`
     );
     return NextResponse.json({ success: true, imageDataUrl: result.imageDataUrl });
   } catch (err) {

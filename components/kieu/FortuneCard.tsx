@@ -6,56 +6,44 @@ interface FortuneCardProps {
   displayName?: string;
 }
 
-/** Thẻ quẻ: thơ Kiều + nguồn + luận giải + lời khuyên + chữ tặng. */
+/** Thẻ quẻ Kiều: tiêu đề, thơ lục bát trang trọng, luận giải & lời khuyên. */
 export function FortuneCard({ fortune, displayName }: FortuneCardProps) {
   return (
-    <article className="card card--red" aria-label={`Quẻ ${fortune.title}`}>
-      <p className="small muted" style={{ marginBottom: 4 }}>
-        {CATEGORY_LABELS[fortune.category]} - Quẻ {fortune.id}
-      </p>
-      <h2 style={{ color: "var(--heritage-red)" }}>{fortune.title}</h2>
+    <article className="fortune-sheet" aria-label={`Quẻ ${fortune.title}`}>
+      <div className="fortune-sheet__meta" style={{ justifyContent: "center" }}>
+        <span>{CATEGORY_LABELS[fortune.category]}</span>
+      </div>
+
       {displayName ? (
-        <p>
-          Gửi bạn <strong>{displayName}</strong>, đây là quẻ tuyển chọn dành cho bạn.
+        <p className="fortune-sheet__dedication" style={{ textAlign: "center" }}>
+          Dành tặng <strong>{displayName}</strong>
         </p>
       ) : null}
 
-      <blockquote
-        style={{
-          margin: "12px 0",
-          padding: "12px 16px",
-          borderLeft: "4px solid var(--heritage-red)",
-          background: "var(--heritage-red-soft)",
-          borderRadius: "0 var(--radius-sm) var(--radius-sm) 0",
-        }}
-      >
-        <p className="font-display" style={{ fontSize: 18, fontStyle: "italic", marginBottom: 4 }}>
-          {fortune.poem[0]}
-        </p>
-        <p className="font-display" style={{ fontSize: 18, fontStyle: "italic", marginBottom: 0 }}>
-          {fortune.poem[1]}
-        </p>
+      <h1 className="font-display fortune-sheet__title">{fortune.title}</h1>
+
+      <blockquote className="poem-frame" aria-label="Hai câu thơ Kiều">
+        <p className="poem-frame__line">{fortune.poem[0]}</p>
+        <p className="poem-frame__line">{fortune.poem[1]}</p>
       </blockquote>
-      <p className="small muted">
-        Nguồn: {fortune.source.edition}, {fortune.source.lines}.{" "}
-        <a href={fortune.source.url} target="_blank" rel="noreferrer">
-          Xem ấn bản nguồn
-        </a>
-      </p>
 
-      <h3>Luận giải</h3>
-      <p>{fortune.explanation}</p>
+      <div className="fortune-divider" aria-hidden="true">
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor">
+          <path d="M5 0L10 5L5 10L0 5Z" />
+        </svg>
+      </div>
 
-      <h3>Lời khuyên</h3>
-      <p>{fortune.advice}</p>
+      <div className="fortune-reading">
+        <section>
+          <h2 className="fortune-block__heading">Luận giải</h2>
+          <p className="fortune-block__body">{fortune.explanation}</p>
+        </section>
 
-      <h3>Chữ tặng</h3>
-      <p style={{ marginBottom: 0 }}>
-        <span className="han" style={{ fontSize: 32, color: "var(--heritage-red)" }}>
-          {fortune.luckyCharacter.han}
-        </span>{" "}
-        <strong>{fortune.luckyCharacter.hanViet}</strong> - {fortune.luckyCharacter.meaning}
-      </p>
+        <section>
+          <h2 className="fortune-block__heading">Lời khuyên</h2>
+          <p className="fortune-block__body">{fortune.advice}</p>
+        </section>
+      </div>
     </article>
   );
 }

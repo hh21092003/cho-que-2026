@@ -75,6 +75,28 @@ export interface Costume {
 export const VALID_COSTUME_IDS = ["VF01", "VF02", "VF03"] as const;
 export type CostumeId = (typeof VALID_COSTUME_IDS)[number];
 
+export type PortraitGender = "female" | "male";
+
+export function normalizePortraitGender(value: unknown): PortraitGender {
+  return value === "male" ? "male" : "female";
+}
+
+export function getCostumePreviewFilename(
+  costumeId: string,
+  gender: PortraitGender = "female"
+): string | null {
+  if (!isValidCostumeId(costumeId)) return null;
+  return `${costumeId.toLowerCase()}-${gender}.jpg`;
+}
+
+export function getCostumePreviewPath(
+  costumeId: string,
+  gender: PortraitGender = "female"
+): string {
+  const file = getCostumePreviewFilename(costumeId, gender);
+  return file ? `/costumes/${file}` : "/costumes/vf01-female.jpg";
+}
+
 export function isValidCostumeId(value: string): value is CostumeId {
   return (VALID_COSTUME_IDS as readonly string[]).includes(value);
 }
@@ -110,16 +132,47 @@ export function findReviewedCostume(
 }
 
 /**
- * Prompt THAT tu costumes.json cua Gemini: positivePromptEn day du
- * + negativePromptEn + ti le 4:5. Khong tu viet them chi tiet co phuc.
+ * Xây dựng prompt tạo ảnh chân dung cổ phục có màu sắc chân thực:
+ * - Ảnh 1 (ảnh người dùng tải lên): tham chiếu ĐỘC NHẤT cho gương mặt và đặc điểm nhận diện.
+ * - Ảnh 2 (ảnh cổ phục màu có sẵn theo phiên bản Nam/Nữ): tham chiếu trang phục, màu sắc, chất liệu và phom dáng.
  */
-export function buildPortraitPrompt(costume: Costume): string {
+export function buildPortraitPrompt(
+  costume: Costume,
+  gender: PortraitGender = "female"
+): string {
   const p = costume.prompt;
+
+  const maleCostumeGuidance: Record<string, string> = {
+    VF01:
+      "Dress the exact person from Image 1 in the traditional Vietnamese Nguyen Dynasty MEN'S Áo Tấc ceremonial robe shown in Image 2: loose straight-cut five-panel wide-sleeved robe (tay thụng) in rich matte silk brocade with standing lập lĩnh collar, crisp white inner collar edge, five traditional buttons along the right side, wide ivory silk trousers, and traditional black Vietnamese khăn đóng turban.",
+    VF02:
+      "Dress the exact person from Image 1 in the traditional Vietnamese Nguyen Dynasty MEN'S royal court ceremonial robe shown in Image 2: stately loose straight-cut vermilion-red and imperial gold Vietnamese silk brocade robe with circular phoenix/floral medallions, standing collar with white inner edge, five buttons on the right, wide ceremonial sleeves with subtle traditional five-color (ngũ sắc) sleeve borders, ivory trousers, and traditional royal Vietnamese khăn xếp turban. Strictly masculine Nguyen Dynasty styling — no feminine jewelry or makeup.",
+    VF03:
+      "Dress the exact person from Image 1 in the traditional Vietnamese MEN'S Áo Ngũ Thân tay chẽn robe shown in Image 2: modest relaxed straight-cut five-panel tunic in deep heritage indigo-blue matte Lã Khê silk with visible vertical center seam, low standing collar with white inner collar edge, five traditional right-side buttons, fitted narrow sleeves (tay chẽn), ivory silk trousers, and traditional black Vietnamese khăn đóng.",
+  };
+
+  const costumeInstruction =
+    gender === "male"
+      ? maleCostumeGuidance[costume.id] || p.positivePromptEn.trim()
+      : p.positivePromptEn.trim();
+
   return [
-    p.positivePromptEn.trim(),
+    "TASK: Create a vibrant, natural, full-color photorealistic 4:5 portrait photograph.",
     "",
+    "IMAGE 1 (USER PORTRAIT — FACE IDENTITY REFERENCE):",
+    "- Strictly preserve the EXACT person from Image 1: identical facial structure, eyes, eyebrows, nose, lips, jawline, skin tone, apparent age, and natural expression.",
+    "- Do NOT copy the face of the model in Image 2. Only use Image 1 for the person's face and identity.",
+    "",
+    "IMAGE 2 (COSTUME REFERENCE — FULL-COLOR VIETNAMESE HERITAGE OUTFIT):",
+    "- Use Image 2 strictly as the costume reference for fabric color, brocade texture, silhouette, collar, sleeves, embroidery, and Vietnamese heritage styling.",
+    costumeInstruction,
+    "",
+    "PHOTOGRAPHIC REQUIREMENTS:",
+    `- Subject styling: ${gender === "male" ? "authentic masculine Vietnamese heritage portrait" : "authentic feminine Vietnamese heritage portrait"}.`,
+    "- Full-color natural daylight photography with rich, lifelike colors, warm Vietnamese heritage courtyard background (Thăng Long / Huế / Hanoi traditional architecture), shallow depth of field, sharp focus on the face.",
+    "- Framing: classic 4:5 vertical portrait showing head, shoulders, torso, and costume details clearly (never crop the head or face).",
     `Aspect ratio: ${p.aspectRatio || "4:5"}.`,
-    `Avoid: ${p.negativePromptEn.trim()}`,
+    `Avoid: black and white, monochrome, sepia, desaturated, vintage faded tint, altered face, different person, face from Image 2, ${p.negativePromptEn.trim()}`,
   ].join("\n");
 }
 
